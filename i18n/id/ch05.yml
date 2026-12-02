@@ -10,6 +10,10 @@ comments:
   "#| fig-alt: Map of Java's insured units shaded by the rainfed share of their paddy, with the kabupaten/kota that are not insured in grey.": "#| fig-alt: Peta unit pertanggungan di Jawa yang diarsir menurut proporsi sawah tadah hujan, dengan kabupaten/kota yang tidak diasuransikan berwarna abu-abu."
   "#| fig-alt: Close-up map of rice-field polygons in a 4 by 4 km square in Kabupaten Indramayu, coloured by irrigation class, with irrigated and rainfed fields side by side.": "#| fig-alt: Peta dekat poligon sawah dalam persegi 4 kali 4 km di Kabupaten Indramayu, diwarnai menurut kelas irigasi, dengan sawah irigasi dan tadah hujan bersebelahan."
   "# about 4 by 4 km": "# sekitar 4 kali 4 km"
+  "# SET LOCAL lasts until the end of this block": "# SET LOCAL berlaku sampai akhir blok ini"
+  "# no compile time in either measurement": "# tanpa waktu kompilasi di kedua pengukuran"
+  "# also brings the pages into memory": "# sekaligus memuat halaman-halaman ke memori"
+  "# so that each measure() is its own transaction": "# agar setiap measure() menjadi transaksinya sendiri"
 cells:
   - n: 0
     en: "764e4fef37e6"
@@ -34,7 +38,7 @@ cells:
       pertanggungan seri ini: kabupaten/kota dengan padi yang cukup untuk diasuransikan. Bab 6 memakai bidang-bidang yang sama
       untuk memberi bobot curah hujan menurut letak padinya.
   - n: 2
-    en: "5aa5c3c17d00"
+    en: "990dda841e62"
     id: |-
       **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
 
@@ -44,7 +48,8 @@ cells:
       - memasukkan poligon ke unit administrasi dengan `ST_PointOnSurface` dan spatial join, dan menunjukkan mengapa tidak
         memakai `ST_Centroid`;
       - mempercepat join titik-dalam-poligon atas poligon besar dengan `ST_Subdivide`;
-      - mendefinisikan unit analisis dengan `GROUP BY ... HAVING`, dengan aturannya disimpan sebagai satu kueri yang dapat direproduksi.
+      - mendefinisikan unit analisis dengan `GROUP BY ... HAVING`, dengan aturannya disimpan sebagai satu kueri yang dapat direproduksi;
+      - mengukur dengan `EXPLAIN (ANALYZE)` apa yang dihemat sebuah indeks basis data spasial pada tabel besar.
   - n: 3
     en: "c0d16028fedf"
     id: |-
@@ -179,10 +184,10 @@ cells:
       yang cocok dengan dua potongan akan ditolak oleh primary key alih-alih terhitung dua kali. Inilah langkah yang lama:
       sekitar lima menit, tanpa keluaran sampai selesai.
   - n: 21
-    en: "7a9f6a3350b4"
+    en: "ffdae618be60"
     id: |-
       Lalu sentuhan akhirnya, masing-masing diukur waktunya: foreign key ke `ref.kabupaten`, indeks GiST untuk kueri spasial,
-      indeks pada `kabupaten_code` untuk penjumlahan di bagian 6, sebuah komentar, statistik baru, dan penghapusan
+      indeks pada `kabupaten_code` untuk kueri tentang satu kabupaten/kota, sebuah komentar, statistik baru, dan penghapusan
       potongan-potongan. Sel ini diakhiri dengan ukuran kedua tabel.
   - n: 23
     en: "eb7f4863ce02"
@@ -270,6 +275,55 @@ cells:
       di antaranya. Unit pertanggungan menjumlahkan semuanya, dan Bab 6 menempatkan setiap bidang pada grid curah hujan
       berdasarkan titik dalamnya.
   - n: 40
+    en: "6824e8dedb3c"
+    id: |-
+      ## 8. Apa yang diberikan indeks basis data
+
+      Pertama, soal namanya, karena seri ini memakai kata "indeks" dalam dua arti. Indeks kekeringan di Bab 8 memeringkat
+      seberapa kering sebuah musim, dan kontrak di Bab 9 membayar berdasarkan indeks itu; skema `idx` menyimpan tabel-tabel
+      indeks asuransi tersebut. Indeks basis data adalah hal yang lain: struktur pencarian yang disimpan PostgreSQL di samping
+      sebuah tabel agar dapat menemukan baris tanpa membaca semuanya, seperti indeks di bagian belakang buku. Bagian ini hanya
+      membahas jenis yang kedua.
+
+      Seri ini memakai dua jenis indeks basis data. Setiap primary key disertai indeks B-tree, yang menyimpan nilai seperti
+      kode dan tanggal dalam urutan tersortir, sehingga pencarian menurut kode atau hari langsung menuju baris-barisnya; bagian
+      5 juga menambahkan satu indeks pada `kabupaten_code`. Indeks GiST pada `ref.paddy_moa2015` (bagian 5) adalah indeks
+      spasialnya: indeks ini hanya menyimpan kotak pembatas setiap bidang sawah, sehingga kueri spasial dapat lebih dulu
+      melewati setiap bidang yang kotaknya jauh dari wilayah yang ditanyakan. Bab 3 menunjukkan dengan `EXPLAIN` bahwa
+      PostgreSQL memilih indeks semacam itu; sel di bawah mengukur berapa yang dihematnya.
+
+      Sel ini menghitung bidang sawah di dalam persegi dari bagian 7 dengan `EXPLAIN (ANALYZE, BUFFERS)`, yang menjalankan
+      sebuah kueri dan melaporkan rencana yang diikuti PostgreSQL, waktu yang diperlukan, dan berapa halaman 8 kB yang
+      dibacanya. Setelah satu kali eksekusi untuk memuat halaman yang dibutuhkan ke memori, penghitungan dilakukan tiga kali
+      dengan indeks dan tiga kali dengan pemindaian indeks dan bitmap dimatikan, lalu waktu median masing-masing diambil.
+      Pengaturannya (`SET LOCAL enable_indexscan = off` dan `enable_bitmapscan = off`) hanya berlaku sampai akhir transaksi
+      tempat pengaturan itu dibuat, dan hanya di sesi ini: indeks tidak dihapus dan tidak ada yang berubah di basis data.
+      Pengaturan itu meminta planner untuk tidak memakai pemindaian tersebut selama masih ada cara lain, sehingga sel ini
+      mencetak langkah rencana yang benar-benar membaca tabel dan memeriksanya.
+  - n: 42
+    en: "a9af945b1a6e"
+    id: |-
+      **Periksa sebelum lanjut.** Kedua rencana menghitung bidang yang sama. Dengan indeks, PostgreSQL hanya membaca bidang
+      yang kotaknya bertumpang tindih dengan persegi itu, dan menjalankan uji `ST_Intersects` yang tepat hanya pada
+      bidang-bidang tersebut; tanpa indeks, PostgreSQL membaca setiap baris tabel dan menguji satu per satu (sebuah "Seq
+      Scan"; "Parallel" berarti pekerjaannya dibagi ke beberapa proses, sehingga selisih bebannya bahkan lebih besar daripada
+      selisih waktunya). Jumlah halaman yang dibaca tidak bergantung pada komputer Anda; waktunya bergantung, dan keduanya
+      diukur setelah eksekusi pertama memuat halaman-halaman itu ke memori (cache PostgreSQL sendiri atau cache sistem
+      operasi), sehingga kueri pertama setelah restart lebih lambat untuk kedua cara. Selisihnya seharusnya tetap besar di
+      mana pun Anda menjalankannya: kueri ini menanyakan beberapa ratus dari hampir satu juta bidang sawah.
+
+      Catatan kecil tentang kuerinya: `ST_Intersects` melakukan uji kotak pembatas melalui indeks dengan sendirinya, sehingga
+      `&&` di dalamnya (dan di bagian 7) hanya memperlihatkan langkah pertama itu; tanpa `&&`, hasilnya pemindaian indeks yang
+      sama dan jumlah yang sama.
+
+      Indeks tidak gratis. Indeks memakan ruang yang tercetak di atas, pada eksekusi pertama bagian 5 mencetak berapa detik
+      waktu pembuatannya, dan setiap perubahan tabel berikutnya juga harus memperbarui indeks itu. Indeks bermanfaat ketika
+      sebuah kueri memilih sedikit baris dari banyak baris. Indeks `kabupaten_code` memperlihatkan kedua sisinya: pemeriksaan
+      Indramayu di bagian 5 memakainya, sedangkan penjumlahan di bagian 6, yang membaca setiap bidang, tidak memakainya. Dengan
+      alasan yang sama, raster curah hujan harian di Bab 4 tidak memiliki indeks spasial: setiap raster mencakup jendela Jawa
+      yang sama, sehingga kotak pembatas tidak dapat menyingkirkan satu pun, dan primary key-nya pada `day` adalah indeks yang
+      penting (Bab 4).
+  - n: 43
     en: "1371bc05a8c1"
     id: |-
       ## Checkpoint
@@ -278,7 +332,7 @@ cells:
       EPSG:4326 dengan luas dan kabupaten/kota, setiap bidang hanya sekali (primary key), indeks GiST; setiap unit
       pertanggungan pada atau di atas `MIN_HA` dan tidak ada unit di atasnya yang hilang; dan di setiap unit luas irigasi dan
       tadah hujan berjumlah sama dengan totalnya. Sel ini hanya bergantung pada sel persiapan.
-  - n: 42
+  - n: 45
     en: "d487bc8c76c2"
     id: |-
       ## Pemecahan masalah
@@ -293,7 +347,7 @@ cells:
       | `duplicate key value violates unique constraint "paddy_moa2015_pkey"` di bagian 5 | sebuah bidang cocok dengan dua potongan kabupaten/kota | ini tidak terjadi dengan batas wilayah Bab 3 (ledger L157); periksa bahwa `ref.kabupaten` tidak memiliki bentuk yang tumpang tindih |
       | `ref.paddy_moa2015 already exists`, tetapi Anda ingin membangun ulang | sel-sel ini tidak pernah menghapus tabel yang mungkin dipakai bab berikutnya | `DROP TABLE idx.insured_unit, ref.paddy_moa2015` di sel baru (sebelum Bab 6 dibangun di atasnya), lalu jalankan bagian 4 sampai 6 lagi |
       | `idx.insured_unit already exists` setelah mengubah `MIN_HA` | sel ini tidak membangun ulang tabel yang sudah ada | `DROP TABLE idx.insured_unit` (sebelum Bab 6 dibangun di atasnya), lalu jalankan bagian 6 lagi |
-  - n: 43
+  - n: 46
     en: "5672e949500f"
     id: |-
       ## Ringkasan
@@ -307,7 +361,7 @@ cells:
       - `raw.paddy_moa2015`: bidang-bidang sawah seperti saat dimuat dan diproyeksikan ulang, yang tidak dipakai oleh apa
         pun; hapus untuk membebaskan ruang yang dicetak di bagian 5 (`DROP TABLE raw.paddy_moa2015`);
       - di `data_dir`: kedua file sawah (sekitar 940 MB).
-  - n: 44
+  - n: 47
     en: "d5a6b0754742"
     id: |-
       ## Selanjutnya
@@ -315,8 +369,8 @@ cells:
       [Bab 6](06-rain-per-unit.ipynb) mempertemukan raster dan vektor: bab itu memberi
       bobot curah hujan dari Bab 4 menurut luas sawah di bawah setiap sel dan menghitung curah hujan dasarian untuk setiap
       unit pertanggungan.
-  - n: 45
-    en: "e000e2490c13"
+  - n: 48
+    en: "f751f6b07194"
     id: |-
       ## Referensi
 
@@ -330,4 +384,14 @@ cells:
         ST_Area, <https://postgis.net/docs/ST_Area.html>
       - Dokumentasi PostgreSQL 18: GROUPING SETS, CUBE dan ROLLUP,
         <https://www.postgresql.org/docs/18/queries-table-expressions.html#QUERIES-GROUPING-SETS>; COPY,
-        <https://www.postgresql.org/docs/18/sql-copy.html>
+        <https://www.postgresql.org/docs/18/sql-copy.html>; Introduction to indexes (biaya sebuah indeks),
+        <https://www.postgresql.org/docs/18/indexes-intro.html>; Index types (B-tree),
+        <https://www.postgresql.org/docs/18/indexes-types.html>; Primary keys (setiap primary key membuat indeks B-tree),
+        <https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-PRIMARY-KEYS>; Using EXPLAIN,
+        <https://www.postgresql.org/docs/18/using-explain.html>; EXPLAIN (BUFFERS),
+        <https://www.postgresql.org/docs/18/sql-explain.html>; SET LOCAL, <https://www.postgresql.org/docs/18/sql-set.html>;
+        pengaturan planner seperti `enable_indexscan`, <https://www.postgresql.org/docs/18/runtime-config-query.html>;
+        kueri paralel, <https://www.postgresql.org/docs/18/how-parallel-query-works.html>
+      - Dokumentasi PostGIS: indeks spasial (GiST), <https://postgis.net/docs/using_postgis_dbmanagement.html#gist_indexes>;
+        pemakaian indeks oleh predikat spasial seperti `ST_Intersects`,
+        <https://postgis.net/docs/using_postgis_query.html#named-spatial-rel>

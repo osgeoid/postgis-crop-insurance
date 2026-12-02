@@ -8,6 +8,10 @@ comments:
   - "#| fig-alt: Map of Java's insured units shaded by the rainfed share of their paddy, with the kabupaten/kota that are not insured in grey."
   - "#| fig-alt: Close-up map of rice-field polygons in a 4 by 4 km square in Kabupaten Indramayu, coloured by irrigation class, with irrigated and rainfed fields side by side."
   - "# about 4 by 4 km"
+  - "# SET LOCAL lasts until the end of this block"
+  - "# no compile time in either measurement"
+  - "# also brings the pages into memory"
+  - "# so that each measure() is its own transaction"
 cells:
   - n: 0
     en: "764e4fef37e6"
@@ -32,7 +36,7 @@ cells:
       you then choose the insured units of the series: the kabupaten/kota with enough rice to insure. Chapter 6 uses
       the same fields to weight rainfall by where the rice is.
   - n: 2
-    en: "5aa5c3c17d00"
+    en: "990dda841e62"
     text: |-
       **Learning objectives.** By the end of this chapter you will be able to:
 
@@ -41,7 +45,8 @@ cells:
       - assign polygons to administrative units with `ST_PointOnSurface` and a spatial join, and show why not
         `ST_Centroid`;
       - speed up a point-in-polygon join over large polygons with `ST_Subdivide`;
-      - define units of analysis with `GROUP BY ... HAVING`, with the rule kept as one reproducible query.
+      - define units of analysis with `GROUP BY ... HAVING`, with the rule kept as one reproducible query;
+      - measure with `EXPLAIN (ANALYZE)` what a spatial database index saves on a large table.
   - n: 3
     en: "c0d16028fedf"
     text: |-
@@ -173,10 +178,10 @@ cells:
       two pieces would be refused by the primary key instead of counted twice. This is the long step: about five
       minutes, with no output until it ends.
   - n: 21
-    en: "7a9f6a3350b4"
+    en: "ffdae618be60"
     text: |-
       Then the finishing touches, each timed: the foreign key to `ref.kabupaten`, a GiST index for spatial
-      queries, an index on `kabupaten_code` for the sums of section 6, a comment, fresh statistics, and the pieces
+      queries, an index on `kabupaten_code` for queries about one kabupaten/kota, a comment, fresh statistics, and the pieces
       dropped. The cell ends with the sizes of the two tables.
   - n: 23
     en: "eb7f4863ce02"
@@ -264,6 +269,52 @@ cells:
       between them. The insured unit adds all of them up, and Chapter 6 places each
       on the rainfall grid by its inside point.
   - n: 40
+    en: "6824e8dedb3c"
+    text: |-
+      ## 8. What the database index buys
+
+      First a word on the name, because this series uses "index" in two senses. The drought index of Chapter 8 ranks how
+      dry a season was, and the contract of Chapter 9 pays on it; the schema `idx` holds the tables of that insurance
+      index. A database index is something else: a lookup structure that PostgreSQL keeps next to a table so that it can
+      find rows without reading all of them, like the index at the back of a book. This section is about the second kind
+      only.
+
+      The series uses two kinds of database index. Every primary key comes with a B-tree index, which keeps values such
+      as codes and dates in sorted order, so that a lookup by code or by day goes straight to its rows; section 5 also
+      added one on `kabupaten_code`. The GiST index on `ref.paddy_moa2015` (section 5) is the spatial one: it stores only
+      the bounding box of each field, so that a spatial query can first skip every field whose box lies away from the
+      area it asks about. Chapter 3 showed with `EXPLAIN` that PostgreSQL chooses such an index; the cell below measures
+      what it saves.
+
+      It counts the fields in the square of section 7 with `EXPLAIN (ANALYZE, BUFFERS)`, which runs a query and reports
+      the plan PostgreSQL followed, the time it took and how many 8 kB pages it read. After one run to bring the pages it
+      needs into memory, it does so three times with the index and three times with index and bitmap scans switched off,
+      and keeps the median time of each. The settings (`SET LOCAL enable_indexscan = off` and `enable_bitmapscan = off`)
+      last only until the end of the transaction they are set in, and only in this session: the index is not dropped and
+      nothing in the database changes. They tell the planner not to use those scans whenever it has another way, so the
+      cell prints the plan step that actually read the table and checks it.
+  - n: 42
+    en: "a9af945b1a6e"
+    text: |-
+      **Look before moving on.** Both plans count the same fields. With the index, PostgreSQL reads only the fields
+      whose boxes overlap the square, and runs the exact `ST_Intersects` test on those alone; without it, it reads every
+      row of the table and tests each one (a "Seq Scan"; "Parallel" means the work was split across several processes, so
+      the gap in effort is larger still than the gap in time). The pages read do not depend on your computer; the times
+      do, and both were measured after a first run had brought the pages into memory (PostgreSQL's own cache or the
+      operating system's), so a first query after a restart is slower either way.
+      The gap should stay large wherever you run it: the query asks about a few hundred of nearly a million fields.
+
+      A side note on the query: `ST_Intersects` makes the bounding-box test through the index by itself, so the `&&` in
+      it (and in section 7) only makes that first step visible; leaving it out gives the same index scan and the same
+      count.
+
+      An index is not free. It takes the space printed above, on a first run section 5 printed the seconds it took to
+      build, and every later change to the table must update it as well. It pays where a query picks a few rows out of
+      many. The `kabupaten_code` index shows both sides: the Indramayu check of section 5 uses it, while the sums of
+      section 6, which read every field, do not. For the same reason the daily rainfall rasters of Chapter 4 have no
+      spatial index: each one covers the same Java window, so a bounding box could not rule any of them out, and their
+      primary key on `day` is the index that matters (Chapter 4).
+  - n: 43
     en: "1371bc05a8c1"
     text: |-
       ## Checkpoint
@@ -272,7 +323,7 @@ cells:
       EPSG:4326 with an area and a kabupaten/kota, each field once (the primary key), a GiST index; every insured unit at
       or above `MIN_HA` and no unit above it missing; and in every unit the irrigated and rainfed areas adding up to the
       total. It depends only on the setup cell.
-  - n: 42
+  - n: 45
     en: "d487bc8c76c2"
     text: |-
       ## Troubleshooting
@@ -287,7 +338,7 @@ cells:
       | `duplicate key value violates unique constraint "paddy_moa2015_pkey"` in section 5 | a field matched two pieces of kabupaten/kota | this did not happen with the boundaries of Chapter 3 (ledger L157); check that `ref.kabupaten` has no overlapping shapes |
       | `ref.paddy_moa2015 already exists`, but you want to rebuild | the cells never drop a table that later chapters may use | `DROP TABLE idx.insured_unit, ref.paddy_moa2015` in a new cell (before Chapter 6 builds on them), then run sections 4 to 6 again |
       | `idx.insured_unit already exists` after changing `MIN_HA` | the cell does not rebuild an existing table | `DROP TABLE idx.insured_unit` (before Chapter 6 builds on it), then run section 6 again |
-  - n: 43
+  - n: 46
     en: "5672e949500f"
     text: |-
       ## Summary
@@ -301,15 +352,15 @@ cells:
       - `raw.paddy_moa2015`: the fields as loaded and reprojected, which nothing else uses; drop it to free the space
         printed in section 5 (`DROP TABLE raw.paddy_moa2015`);
       - in `data_dir`: the two paddy files (about 940 MB).
-  - n: 44
+  - n: 47
     en: "d5a6b0754742"
     text: |-
       ## What comes next
 
       [Chapter 6](06-rain-per-unit.ipynb) brings rasters and vectors together: it weights the rainfall of Chapter 4 by
       the paddy area under each cell and computes dekad rainfall for every insured unit.
-  - n: 45
-    en: "e000e2490c13"
+  - n: 48
+    en: "f751f6b07194"
     text: |-
       ## References
 
@@ -323,4 +374,14 @@ cells:
         ST_Area, <https://postgis.net/docs/ST_Area.html>
       - PostgreSQL 18 documentation: GROUPING SETS, CUBE and ROLLUP,
         <https://www.postgresql.org/docs/18/queries-table-expressions.html#QUERIES-GROUPING-SETS>; COPY,
-        <https://www.postgresql.org/docs/18/sql-copy.html>
+        <https://www.postgresql.org/docs/18/sql-copy.html>; Introduction to indexes (what an index costs),
+        <https://www.postgresql.org/docs/18/indexes-intro.html>; Index types (B-tree),
+        <https://www.postgresql.org/docs/18/indexes-types.html>; Primary keys (each creates a B-tree index),
+        <https://www.postgresql.org/docs/18/ddl-constraints.html#DDL-CONSTRAINTS-PRIMARY-KEYS>; Using EXPLAIN,
+        <https://www.postgresql.org/docs/18/using-explain.html>; EXPLAIN (BUFFERS),
+        <https://www.postgresql.org/docs/18/sql-explain.html>; SET LOCAL, <https://www.postgresql.org/docs/18/sql-set.html>;
+        planner settings such as `enable_indexscan`, <https://www.postgresql.org/docs/18/runtime-config-query.html>;
+        parallel query, <https://www.postgresql.org/docs/18/how-parallel-query-works.html>
+      - PostGIS documentation: spatial (GiST) indexes, <https://postgis.net/docs/using_postgis_dbmanagement.html#gist_indexes>;
+        index use by spatial predicates such as `ST_Intersects`,
+        <https://postgis.net/docs/using_postgis_query.html#named-spatial-rel>

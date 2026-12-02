@@ -48,3 +48,5 @@ Terms and conventions agreed while translating (2026-12-02), and from the review
 | listens on (a server) / stays up (a map) / draws as nothing / over (an area) | berjalan di / selalu aktif / dibiarkan kosong / pada, untuk (not "di atas") |
 | Expect ... (imperative) | Hasilnya kemungkinan ... / ... kemungkinan besar ... |
 | Bahasa Indonesia (inside an Indonesian sentence) | bahasa Indonesia (EYD) |
+| database index (B-tree, GiST) / drought index | indeks basis data / indeks kekeringan (keep the two apart; Ch 5 section 8) |
+| plan step, pages read, sequential scan | langkah rencana, halaman yang dibaca, Seq Scan (plan node names stay English) |
