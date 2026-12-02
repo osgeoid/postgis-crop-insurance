@@ -1,0 +1,13 @@
+# How to cite this tutorial. GitHub shows a "Cite this repository" button from this file.
+# tools/init_tutorial.py fills in the title, authors and URLs; add a DOI once you have one (e.g. Zenodo).
+cff-version: 1.2.0
+message: "If you use this tutorial, please cite it as below."
+type: software
+title: "Crop index insurance with PostGIS"
+authors:
+  - name: "OSGeo Indonesia"
+repository-code: "https://github.com/osgeoid/postgis-crop-insurance"
+url: "https://osgeo.id/postgis-crop-insurance/"
+license:
+  - MPL-2.0
+  - CC-BY-4.0

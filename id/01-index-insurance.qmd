@@ -1,0 +1,257 @@
+---
+title: "Bab 1: Asuransi indeks dalam satu kasus"
+glance:
+  build: "Belum ada: peta seri ini, kasusnya, dan istilah yang dipakai mulai dari sini"
+  needs: "Tidak perlu perangkat lunak"
+  time: "Sekitar 10 menit membaca"
+  level: "Pengantar"
+translated-from: 4c31f5259388
+---
+
+# Bab 1: Asuransi indeks dalam satu kasus
+
+Seri ini membangun satu kontrak asuransi tanaman dari awal sampai akhir di dalam basis data spasial: padi di Jawa,
+dibayar berdasarkan indeks curah hujan, lalu diperiksa terhadap kerusakan tanaman yang dilaporkan kepada Kementerian
+Pertanian. Bab pertama ini tidak berisi kode. Bab ini menjelaskan apa itu kontrak berbasis indeks, mengapa kontrak itu
+bisa gagal melindungi petani yang seharusnya dilindunginya, dan bagaimana bab-bab berikutnya membangun setiap bagiannya
+di PostgreSQL dan PostGIS dari Python.
+
+**Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+- menjelaskan perbedaan kontrak berbasis indeks dengan asuransi yang membayar berdasarkan kerugian yang dinilai;
+- menyebut bagian-bagian kontrak berbasis indeks: unit pertanggungan, musim, indeks, titik picu, titik keluar, dan
+  pembayaran;
+- mendefinisikan risiko basis dan kedua wajahnya, kerugian tanpa pembayaran dan pembayaran tanpa kerugian;
+- menggambarkan kasusnya: wilayah, dua musim tanam padi, dan data yang dipakai seri ini;
+- menyebut bab mana yang membangun bagian mana, dan angka mana dalam seri ini yang bersifat ilustratif.
+
+Istilah asuransi dan istilah bahasa Indonesia dihimpun dalam tabel di akhir bab ini.
+
+## 1. Dua cara mengasuransikan panen
+
+Fasilitasi asuransi pertanian di Indonesia membayar berdasarkan kerugian yang dinilai. Asuransi ini menanggung gagal
+panen akibat bencana alam, serangan organisme pengganggu tumbuhan, dan perubahan iklim, dan klaim diajukan setelah
+petani melaporkan kerusakan dan dilakukan pemeriksaan (ledger L13). Inilah asuransi indemnitas: asuransi yang membayar
+apa yang hilang, dan setiap klaim memerlukan pemeriksaan.
+
+Kontrak berbasis indeks membayar berdasarkan sebuah angka yang dapat diamati kedua pihak tanpa memeriksa satu sawah pun.
+Di sini angka itu dihitung dari estimasi curah hujan: jika hujan dalam suatu musim jauh di bawah normal, kontrak
+membayar, terlepas dari apakah suatu sawah tertentu gagal panen atau tidak. Setiap wilayah yang diasuransikan mengikuti
+aturan tertulis yang sama, dan pembayaran dapat dihitung begitu data curah hujan final. Kontrak yang dibangun dalam seri
+ini menanggung satu jenis risiko, yaitu kekeringan. Banjir dan hama berada di luarnya, dan bagian 3 menunjukkan apa yang
+tidak tertanggung karenanya.
+
+Seri ini tidak menetapkan siapa pemegang polisnya (petani, kelompok tani, atau pemerintah daerah). Pembayaran dihitung
+per unit pertanggungan dan berlaku untuk seluruh sawah di unit itu.
+
+Gagasan ini pernah dikaji untuk Indonesia. Catatan teknis Bank Dunia (draf, 2018) merancang perlindungan kekeringan
+parametrik untuk Jawa Tengah dengan Standardized Precipitation Index (SPI) empat bulanan yang dihitung dari sel grid
+0,5 derajat, dengan pembayaran di tingkat provinsi; dibandingkan dengan produksi padi kabupaten 2006-2015, korelasinya
+berkisar antara 0,36 dan 0,78 (ledger L46). Studi kelayakan Bank Dunia tahun 2017 untuk jagung di Indonesia Timur
+mengingatkan bahwa di wilayah yang produksinya sangat beragam dari satu tempat ke tempat lain, risiko basis kemungkinan
+akan begitu tinggi sehingga asuransi indeks menjadi bermasalah (ledger L47). Bagian 3 menjelaskan istilah ini, dan Bab
+11 mengukurnya untuk kontrak ini.
+
+## 2. Bagian-bagian kontrak berbasis indeks
+
+Seri ini menggambarkan kontrak berbasis indeks melalui enam pertanyaan. Dua istilah lebih dahulu. **Uang pertanggungan**
+adalah nilai uang dari pembayaran penuh per hektare. Dalam seri ini nilainya dibiarkan kosong karena belum ada sumber
+yang diperiksa untuknya (ledger L80), sehingga pembayaran ditampilkan sebagai bagian dari uang pertanggungan dan sebagai
+**setara hektare**: bagian itu dikalikan luas sawah unit, yaitu jumlah hektare yang akan dibayar penuh.
+
+| Bagian | Pertanyaan yang dijawab | Dalam seri ini | Dibangun di |
+|---|---|---|---|
+| Unit pertanggungan | Di mana indeks dihitung, dan siapa yang berbagi satu pembayaran? | 99 dari 119 kabupaten dan kota di Jawa: yang memiliki sawah sedikitnya 1.000 ha. Ke-20 yang tidak termasuk, semuanya kota atau Kepulauan Seribu, mencakup 0,22% sawah Jawa (ledger L40) | Bab 5 |
+| Musim | Bagian tahun mana yang diasuransikan? | Dua musim tanam padi per tahun tanam, MH dan MK1 (bagian 4), dengan satu tanggal tanam tetap per unit yang diturunkan dari curah hujannya pada 1991-2020 | Bab 7 |
+| Indeks | Angka apa yang mewakili kerugian? | Setiap musim dibagi menjadi tiga fase tanaman. Pada setiap fase, kekurangan hujan di bawah rata-rata unit pada 1991-2020 diperingkat terhadap fase yang sama dalam 30 tahun acuan, lalu ketiga peringkat dirata-ratakan menjadi satu indeks musim antara 0 dan 1 (ledger L69, ledger L80) | Bab 6 dan 8 |
+| Titik picu | Kapan kontrak mulai membayar? | Pada persentil ke-80 dari indeks unit itu sendiri selama 1991-2020: sekering 1 tahun terkering dari setiap 5 tahun dalam periode acuannya (ledger L80) | Bab 9 |
+| Titik keluar | Kapan kontrak membayar penuh? | Pada persentil ke-95, secara nominal 1 tahun terkering dari setiap 20 tahun (ledger L80) | Bab 9 |
+| Pembayaran | Berapa yang dibayar di antara titik picu dan titik keluar? | Garis lurus dari 0 di titik picu sampai uang pertanggungan penuh di titik keluar (ledger L80) | Bab 9 |
+
+Titik keluar mudah disalahpahami. Titik itu bukan tempat kontrak berhenti membayar, melainkan tempat pembayaran mencapai
+100% uang pertanggungan; musim yang lebih kering daripada titik keluar tetap dibayar 100%. Musim yang indeksnya tepat di
+tengah antara titik picu dan titik keluar unitnya dibayar 50%.
+
+## 3. Risiko basis
+
+Risiko basis adalah selisih antara apa yang ditunjukkan indeks dan apa yang terjadi di lapangan. Risiko ini punya dua
+wajah:
+
+- **Kerugian tanpa pembayaran.** Panen gagal, tetapi indeks curah hujan unit tetap di bawah titik picu. Inilah kegagalan
+  yang paling langsung dirasakan tertanggung: mereka diasuransikan dan tidak menerima apa-apa.
+- **Pembayaran tanpa kerugian.** Indeks melewati titik picu, tetapi sawah baik-baik saja. **Premi**, harga perlindungan,
+  harus menanggung pembayaran ini juga, sehingga perlindungan menjadi lebih mahal.
+
+Risiko basis bukan rincian yang bisa diperbaiki belakangan. Clarke (2016) menunjukkan bahwa risiko basislah yang membuat
+permintaan rasional akan asuransi indeks berbeda dari permintaan akan asuransi indemnitas, dan bahwa bagi pembeli yang
+sangat menghindari risiko (secara tak hingga), permintaan optimal akan asuransi indeks adalah nol (ledger L91).
+
+Seri ini mengukur risiko basis terhadap sinyal yang independen: kerusakan bulanan akibat banjir dan kekeringan yang
+diterbitkan Kementerian Pertanian per kabupaten (ledger L1), yang dikumpulkan Bab 3 dari halaman webnya. Bab 11
+menyusun perbandingannya, satu **unit-musim** pada satu waktu: satu unit pertanggungan dalam satu musim dari satu tahun tanam.
+Sebuah unit-musim dihitung sebagai kerugian bila luas yang dilaporkan rusak akibat kekeringan (*terkena*) melebihi 1%
+dari sawahnya. Sebagai gambaran awal, untuk kontrak MK1 (musim kemarau) pada tahun tanam 2015-2024, yang musimnya
+ditanam pada 2016-2025 (ledger L81):
+
+- 164 dari 226 unit-musim dengan kerugian kekeringan yang dilaporkan tidak menerima pembayaran: 72,6%, dengan interval
+  90% sebesar 57,3-97,6% (ledger L84);
+- 35 dari 97 pembayaran jatuh ke unit-musim di bawah ambang itu: 36,1%, interval 90% sebesar 23,5-70,0% (ledger L84).
+
+Sebagian dari angka pertama berasal dari dasawarsa itu sendiri: kontrak hanya membayar pada 3 dari 10 tahun tanam itu,
+sehingga paling banyak 97 dari 226 kerugian yang dapat dibayar (ledger L81). Selain itu, banjir, yang dilaporkan pada
+luas yang lebih besar daripada kekeringan (1,39 kali luas terkena pada 2016-2025, ledger L115), adalah kerugian yang
+tidak dapat dideteksi oleh satu pun dari 17 indeks kelebihan hujan yang diuji pada musim hujan (ledger L118). Bab 11
+ditutup dengan latihan tentang hal itu.
+
+## 4. Kasusnya: padi di Jawa
+
+**Wilayah.** Enam provinsi di Jawa: Banten, DKI Jakarta, Jawa Barat, Jawa Tengah, DI Yogyakarta, dan Jawa Timur
+(ledger L26). Peta sawah yang dipakai seri ini, bertahun 2015, memuat 3.391.572 ha sawah di Jawa, 78,0% di antaranya
+beririgasi (ledger L39).
+
+**Musim.** Seri ini mengasuransikan dua musim tanam padi. Setiap unit mendapat satu tanggal tetap per musim untuk
+memindahkan bibit dari persemaian ke sawah (tanam pindah), yang diturunkan di Bab 7 dari curah hujannya pada 1991-2020:
+
+- **MH** (musim hujan), ditanam setelah hujan mulai: tanam pindah antara dasarian (periode sepuluh hari) 11 Oktober dan
+  11 Januari tergantung unitnya, 1 Desember pada unit median (ledger L125);
+- **MK1** (musim kemarau pertama), ditanam setelah panen musim hujan dan tumbuh memasuki bulan-bulan kering: tanam
+  pindah antara 1 April dan 21 Mei, 21 April pada unit median, dan dipanen paling lambat akhir Agustus (ledger L125).
+
+Musim kemarau kedua (MK2) tidak termasuk dalam kontrak. Dari luas terdampak kekeringan (*terkena*) yang dilaporkan di
+unit-unit pertanggungan pada 2016-2025, 88,5% jatuh pada April-September (ledger L49), yaitu bulan-bulan tumbuhnya MK1
+ditambah satu bulan, untuk berjaga-jaga bila kerusakan dilaporkan terlambat. Pola waktu ini sudah diketahui ketika
+aturan tanggal tanam MK1 dipilih, dan Bab 7 menyatakannya (ledger L52).
+
+Seri ini menghitung **tahun tanam** dari 1 Agustus sampai 31 Juli, dinamai menurut tahun awalnya: tahun tanam 2017
+memuat MH yang ditanam pindah dari Oktober 2017 sampai Januari 2018 dan MK1 yang ditanam pindah pada April dan Mei 2018
+(ledger L125).
+
+**Data.** Tiga dataset menjadi tumpuan analisis, di samping batas wilayah administrasi (ledger L25):
+
+| Dataset | Isinya | Cakupan | Bab |
+|---|---|---|---|
+| Laporan kerusakan Kementerian Pertanian (datanonkom.pertanian.go.id) | kerusakan padi akibat banjir dan kekeringan per kabupaten dan kota dan per bulan, dalam hektare *terkena* dan *puso* (gagal panen) (ledger L1) | 2016 dan seterusnya untuk setiap kabupaten dan kota di Jawa (ledger L18) | 3 |
+| CHIRPS v3, Climate Hazards Center | curah hujan untuk setiap periode lima hari (pentad) dari data inframerah satelit dan stasiun, dipecah menjadi harian dengan data ERA5, pada grid 0,05 derajat (sekitar 5,5 km); lisensi CC BY 4.0 (ledger L27, ledger L28, ledger L100) | 1981 sampai hampir saat ini | 4 |
+| Peta sawah Jawa dari Kementerian Pertanian | poligon sawah, beririgasi atau tadah hujan, bertahun 2015 (ledger L39) | Jawa | 5 |
+
+Laporan kerusakan adalah luas yang dilaporkan, bukan hasil pengukuran. Nilai 0,00 juga dapat berarti bulan yang belum
+dilaporkan (ledger L19). Seri ini memperlakukannya sebagai satu sinyal independen dengan galatnya sendiri, tidak pernah
+sebagai sasaran untuk menyesuaikan titik picu; bila suatu pilihan rancangan memang melihat data kerusakan, seperti tanggal
+tanam MK1, babnya menyatakan hal itu.
+
+## 5. Apa yang dilakukan basis data
+
+Setiap langkah analisis dalam seri ini berupa SQL yang dijalankan dari Python. Data, tabel antara, dan hasilnya
+tersimpan dalam satu basis data PostgreSQL dengan ekstensi PostGIS, yang menambahkan tipe dan fungsi geometri dan raster
+ke PostgreSQL. Tabel-tabelnya berada dalam empat **skema**, yaitu kelompok tabel yang diberi nama di dalam basis data:
+
+| Skema | Isi | Contoh |
+|---|---|---|
+| `ref` | layer acuan yang jarang berubah | batas wilayah, poligon sawah |
+| `raw` | data sebagaimana dikumpulkan | raster curah hujan harian, laporan kerusakan |
+| `idx` | indeks dan kontrak | curah hujan per unit berbobot luas sawah, kalender tanam, indeks, ambang |
+| `out` | hasil untuk dibaca atau disajikan | pembayaran, ringkasan uji balik dan risiko basis |
+
+Gambar berikut menunjukkan bagaimana seri ini bergerak dari data sumber ke hasilnya, dari atas ke bawah: setiap kotak
+adalah sumber data atau tabel dalam basis data (namanya diawali skema), dan setiap panah adalah langkah yang dibangun
+dengan SQL, diberi label bab yang membangunnya.
+
+```{mermaid}
+%%| fig-cap: "Alur kerja seri ini: dari data sumber di atas sampai pembayaran, uji balik, risiko basis, dan peta web di bawah. Label panah menyebut bab yang membangun setiap langkah."
+%%{init: {"theme": "neutral"}}%%
+flowchart TB
+  B["Batas wilayah<br/>BIG 2022"] -->|Bab 3| K["ref.kabupaten<br/>kabupaten/kota"]
+  D["Laporan kerusakan<br/>datanonkom"] -->|Bab 3| DR["raw.datanonkom_damage<br/>kerusakan per bulan"]
+  C["Curah hujan<br/>CHIRPS v3"] -->|Bab 4| CR["raw.chirps_rnl_daily<br/>satu raster per hari"]
+  CR -->|Bab 4| DK["idx.chirps_dekad<br/>curah hujan dasarian"]
+  P["Sawah<br/>Kementan 2015"] -->|Bab 5| PF["ref.paddy_moa2015<br/>poligon sawah"]
+  K --> PF
+  PF -->|Bab 5| U["idx.insured_unit<br/>99 unit pertanggungan"]
+  DK -->|Bab 6| W["idx.dekad_rain<br/>hujan pada lahan sawah"]
+  PF --> W
+  U --> W
+  W -->|Bab 7| CAL["idx.season_dekad<br/>kalender tanam"]
+  CAL -->|Bab 8| I["idx.season_index<br/>indeks kekeringan"]
+  I -->|Bab 9| CT["idx.contract<br/>titik picu dan titik keluar"]
+  CT -->|Bab 9| PO["out.payout<br/>pembayaran"]
+  PO -->|Bab 10| BT["out.backtest_summary<br/>uji balik"]
+  PO -->|Bab 11| BR["out.basis_risk<br/>risiko basis"]
+  DR --> BR
+  PO -->|Bab 12| MAP["Peta web<br/>vector tile"]
+```
+
+Ada tiga keuntungan dari menyimpan semuanya dalam satu basis data. Setiap tabel dibangun oleh kueri yang dapat dibaca
+dan dijalankan ulang, sehingga bab berikutnya, atau seorang rekan, mulai dari kueri yang sama. Raster dan poligon
+bertemu dalam kueri yang sama, dan itulah yang mengubah grid curah hujan menjadi curah hujan pada lahan sawah (Bab 6). Dan
+hasilnya dapat disajikan ke peta web sebagai vector tile langsung dari tabel tempat hasil itu dihitung (Bab 12).
+
+## 6. Arti angka-angkanya, dan batasannya
+
+Kontrak dalam seri ini adalah contoh pembelajaran. Titik picu, titik keluar, dan aturan pembayarannya adalah pilihan
+ilustratif yang didokumentasikan beserta alternatifnya; kontrak ini bukan produk yang dihitung secara aktuaria, dan tidak
+ada bagian seri ini yang merupakan saran untuk membeli atau menjual asuransi. Bila suatu bab melaporkan berapa yang akan
+dibayarkan kontrak, bacalah sebagai "apa yang dilakukan aturan ini dengan data ini"; Bab 10 dan 11 melaporkan
+ketidakpastian di sekitar angka-angka itu.
+
+Setiap angka dalam teks suatu bab berasal dari sel keluaran di bab itu atau dari satu baris daftar sumber (*ledger*),
+yang ditautkan sebagai "ledger L" diikuti nomor barisnya. Daftar sumber diterbitkan sebagai halaman sumber di situs ini,
+beserta skrip atau sumber primer di balik setiap baris.
+
+## Istilah yang dipakai dalam seri ini
+
+| Istilah | Artinya di sini |
+|---|---|
+| asuransi indemnitas | asuransi yang membayar kerugian yang dinilai setelah pemeriksaan |
+| indeks, asuransi indeks | angka yang dihitung dari data yang diamati (di sini curah hujan), dan asuransi yang membayar berdasarkan angka itu |
+| unit pertanggungan | wilayah tempat indeks dihitung; di sini sebuah kabupaten atau kota |
+| kabupaten, kota | tingkat administrasi di bawah provinsi |
+| kecamatan | satu tingkat di bawah kabupaten |
+| sawah | lahan padi yang digenangi |
+| dasarian | periode sepuluh hari: tanggal 1-10, 11-20, dan 21 sampai akhir setiap bulan |
+| fase tanaman | salah satu dari tiga fase tanaman padi setelah tanam pindah: vegetatif, reproduktif, pemasakan |
+| tanam pindah | memindahkan bibit padi dari persemaian ke sawah; awal setiap musim yang diasuransikan |
+| MH, MK1 | musim hujan dan musim kemarau pertama untuk padi (bagian 4) |
+| tahun tanam | 1 Agustus sampai 31 Juli, dinamai menurut tahun awalnya |
+| unit-musim | satu unit pertanggungan dalam satu musim dari satu tahun tanam |
+| normal | rata-rata periode acuan 1991-2020 |
+| terkena, puso | luas yang dilaporkan terdampak kerusakan, dan luas yang dilaporkan gagal panen |
+| titik picu, titik keluar | tingkat indeks tempat pembayaran dimulai dan tempat pembayaran mencapai uang pertanggungan penuh |
+| uang pertanggungan | nilai uang dari pembayaran penuh, per hektare |
+| setara hektare | bagian pembayaran dikalikan luas sawah: jumlah hektare yang akan dibayar penuh |
+| premi | harga perlindungan |
+| premi murni | rata-rata pembayaran selama bertahun-tahun sebagai bagian dari uang pertanggungan: premi sebelum biaya dan margin penanggung |
+| risiko basis | selisih antara indeks dan kerugian di lapangan (bagian 3) |
+
+## Uji pemahaman
+
+1. Indeks MK1 berada tiga perempat jalan dari titik picu unitnya menuju titik keluarnya. Berapa bagian uang
+   pertanggungan yang dibayarkan?
+2. Sebuah kabupaten melaporkan kerusakan akibat kekeringan pada 5% sawahnya di bulan Juni, tetapi indeks MK1-nya tetap
+   di bawah titik picu. Wajah risiko basis yang mana ini?
+3. Mengapa kontrak yang dibangun di sini tidak dapat membayar kerusakan akibat banjir, sebesar apa pun?
+
+Jawaban: 75%; kerugian tanpa pembayaran; kontrak ini menanggung satu jenis risiko, kekeringan, dan indeksnya hanya
+mengukur hujan di bawah normal.
+
+## Ringkasan
+
+Belum ada apa pun di dalam basis data. Sekarang Anda memiliki kosakata seri ini dan rencananya: tabel di bagian 2
+menyebut setiap bagian kontrak dan bab yang membangunnya.
+
+## Selanjutnya
+
+[Bab 2](02-setup.ipynb) memasang PostgreSQL, PostGIS, dan paket-paket Python,
+membuat basis data tutorial, dan memeriksa bahwa Python dapat terhubung ke basis data itu.
+
+## Referensi
+
+- Clarke (2016). *American Economic Journal: Microeconomics* 8(1), 283-306, doi:10.1257/mic.20140103
+  (ledger L91)
+- Climate Hazards Center. CHIRPS v3. doi:10.15780/G2JQ0P, <https://www.chc.ucsb.edu/data/chirps3> (ledger L27)
+- Peraturan Menteri Pertanian 30/2023, diubah dengan 36/2025: fasilitasi asuransi pertanian di Indonesia,
+  <https://peraturan.bpk.go.id/Download/320056/Permentan%20Nomor%2030%20Tahun%202023.pdf> (ledger L13)
+- Bank Dunia (2017), studi kelayakan asuransi indeks cuaca untuk jagung di Indonesia Timur,
+  <http://documents.worldbank.org/curated/en/261291490700705164/pdf/113760-WP-WII-for-Maize-Production-in-Eastern-Indonesia-PUBLIC.pdf>
+  (ledger L47)
+- Bank Dunia (2018), draf catatan teknis tentang asuransi kekeringan parametrik untuk Indonesia,
+  <http://documents.worldbank.org/curated/en/704171524632990898/pdf/Technical-Note.pdf> (ledger L46)

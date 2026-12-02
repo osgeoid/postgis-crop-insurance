@@ -1,0 +1,327 @@
+# Bab 8, edisi Bahasa Indonesia. Build: python tools/i18n.py build 8
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch08.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 8
+source: en/08-drought-index.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# reference period of normals and ranks": "# periode acuan untuk normal dan peringkat"
+  "# first crop year of the index": "# tahun tanam pertama indeks"
+  "# BPS code of Kabupaten Garut": "# kode BPS Kabupaten Garut"
+  "# crop year looked at closely (MK1 in 2019)": "# tahun tanam yang diamati dekat (MK1 pada 2019)"
+  "# the last crop year in which every unit and season is complete (Chapter 7 keeps complete seasons only)": "# tahun tanam terakhir yang lengkap untuk setiap unit dan musim (Bab 7 hanya mempertahankan musim yang lengkap)"
+  "#| fig-alt: Bar chart of dekad rainfall in the MK1 season of crop year 2018 in Kabupaten Garut next to the 1991-2020 normal of each dekad, with every dekad below its normal.": "#| fig-alt: Diagram batang curah hujan dasarian pada musim MK1 tahun tanam 2018 di Kabupaten Garut di samping normal 1991-2020 setiap dasarian, dengan setiap dasarian berada di bawah normalnya."
+  "# where the stage changes": "# tempat fase berganti"
+  "#| fig-alt: Line chart of the equal-weight drought index of Kabupaten Garut for crop years 1981 to 2025, one line for MH and one for MK1, with the reference period 1991-2020 shaded.": "#| fig-alt: Diagram garis indeks kekeringan berbobot sama Kabupaten Garut untuk tahun tanam 1981 sampai 2025, satu garis untuk MH dan satu untuk MK1, dengan periode acuan 1991-2020 diarsir."
+cells:
+  - n: 0
+    en: "e170fd2c7bfc"
+    id: |-
+      ---
+      title: "Bab 8: Indeks kekeringan"
+      glance:
+        build: "idx.season_index (hujan, normal 1991-2020, defisit di bawah normal dan peringkatnya terhadap 1991-2020, per unit pertanggungan, musim, tahun tanam 1981-2025 dan fase, dengan indeks musim berbobot sama)"
+        needs: "Bab 7"
+        time: "Kurang dari satu menit (checkpoint mencetak waktunya)"
+        level: "Menengah"
+      ---
+  - n: 1
+    en: "a57dc6ad4268"
+    id: |-
+      # Bab 8: Indeks kekeringan
+
+      Kalender tanam dari Bab 7 menyatakan dasarian mana yang termasuk dalam setiap musim dan fase. Bab ini mengubah hujan
+      pada dasarian-dasarian itu menjadi satu angka per unit, musim, dan tahun tanam: indeks kekeringan. Bab ini membandingkan
+      setiap dasarian dengan normalnya, yaitu rata-rata hujan pada dasarian musim yang sama selama 1991-2020, lalu
+      menjumlahkan milimeter yang kurang pada setiap fase. Defisit setiap fase kemudian diberi peringkat terhadap 30 tahun
+      acuan yang sama, sehingga peringkat fase 0,9 berarti "defisit lebih besar daripada 27 dari 30 musim acuan" di setiap
+      unit, basah maupun kering; indeksnya adalah rata-rata ketiga peringkat fase. Dalam prosesnya bab ini menunjukkan mengapa
+      acuannya harus tetap: peringkat yang diambil terhadap seluruh rekaman mengubah masa lalu setiap kali satu tahun
+      ditambahkan. Seperti semua parameter dalam seri ini, indeks ini bersifat ilustratif, bukan bagian dari produk asuransi
+      yang dihitung preminya.
+  - n: 2
+    en: "fde5ec8734c1"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - menghitung normal selama periode acuan di samping setiap baris dengan `avg() FILTER (WHERE ...) OVER (...)`;
+      - menjumlahkan defisit satu sisi dengan `greatest()` dan menambahkan total fase dan musim dengan `UNION ALL`;
+      - menunjukkan bahwa `percent_rank()` sebagai window function atas rekaman yang terus bertambah menggeser nilai-nilai
+        masa lalu;
+      - memberi peringkat terhadap himpunan acuan yang tetap dengan hypothetical-set aggregate
+        `percent_rank(x) WITHIN GROUP`;
+      - menambahkan kolom hasil perhitungan ke tabel yang sudah ada dengan `ALTER TABLE` dan `UPDATE ... FROM`, lalu
+        memeriksa hasilnya dengan pandas.
+  - n: 3
+    en: "e7df8f09079a"
+    id: |-
+      **Sebelum menjalankan** bab ini:
+
+      - selesaikan [Bab 7](07-crop-calendar.ipynb), yang membangun kalender `idx.season_dekad` yang dipakai di sini, serta
+        bab-bab sebelumnya;
+      - sediakan waktu kurang dari satu menit untuk seluruh bab. Tidak ada yang perlu diunduh. Langkah yang tabel atau
+        kolomnya sudah ada dilewati pada eksekusi kedua.
+  - n: 4
+    en: "114be6f826b2"
+    id: |-
+      ## 1. Persiapan
+
+      Sel persiapan membaca `config.yml`, mendefinisikan `connect()` dan `ENGINE` seperti di bab-bab sebelumnya, dan memeriksa
+      tabel-tabel dari Bab 5 sampai 7. Empat pengaturan adalah milik bab ini sendiri:
+
+      - `REF`, periode acuan 1991-2020 untuk normal dan peringkat, periode klimatologis standar yang direkomendasikan WMO
+        (ledger L78), dan periode yang dipakai Bab 7 untuk mengambil mediannya;
+      - `FIRST_YEAR`, tahun tanam pertama indeks: 1981, tahun pertama yang kedua musimnya seluruhnya berada di dalam rekaman
+        di setiap unit (Bab 7);
+      - `UNIT` dan `DRY_YEAR`, unit dan tahun tanam yang diamati secara dekat: Garut, seperti sebelumnya, dan tahun tanam
+        2018, yang MK1-nya tumbuh pada musim kemarau 2019. Dalam rekaman kerusakan 2016-2025, 66 dari 230 kejadian kekeringan
+        MK1 (sebuah unit yang melaporkan kerusakan kekeringan, *terkena*, pada lebih dari 1% sawahnya pada April-September)
+        jatuh pada 2019 (ledger L62).
+
+      Sel ini juga mencari tahun tanam terakhir yang kedua musimnya lengkap di setiap unit, dan berhenti jika `REF` tidak
+      berada di dalam tahun-tahun tanam indeks.
+  - n: 6
+    en: "13fd53443937"
+    id: |-
+      ## 2. Apa yang diukur indeks ini
+
+      Indeks seri ini adalah **defisit di bawah normal**: untuk setiap dasarian dalam satu fase, berapa milimeter hujan kurang
+      dari normal dasarian itu, dijumlahkan sepanjang fase. Dasarian yang lebih basah dari normal dihitung 0, bukan sebagai
+      kredit, sehingga dasarian basah tidak dapat menghapus dasarian kering pada fase yang sama. Defisit tidak pernah dapat
+      melebihi normalnya, yang dicapai bila sama sekali tidak ada hujan.
+
+      Beberapa kandidat dibandingkan sebelum yang satu ini dipilih (ledger L61 sampai L63): indeks jenis defisit (hujan musim,
+      defisit di bawah 50 mm tetap, neraca air sederhana) mengurutkan musim-musim MK1 hampir sama, sedangkan hitungan dasarian
+      kering mengurutkannya kurang serupa; terhadap kerusakan kekeringan yang dilaporkan tidak ada yang lebih baik daripada
+      hujan musim biasa, dan neraca air lebih buruk; memberi bobot ganda pada fase reproduktif tidak menghasilkan apa-apa. Seri
+      ini memakai defisit di bawah normal karena mudah dibaca, sebagai milimeter di bawah normal, dan karena membangunnya
+      memperlihatkan SQL bab ini. Indeks ini memakai hujan pada seluruh sawah (regime `all`), karena hujan pada sawah irigasi atau tadah hujan mengurutkan musim-musim hampir sama (ledger L62).
+
+      Satu catatan perlu disampaikan di sini. Di 92 dari 99 unit, musim MK1 median 1991-2020 membawa hujan kurang dari 450 mm
+      (ledger L60), ujung bawah perkiraan kasar indikatif FAO sebesar 450 sampai 700 mm sebagai kebutuhan air tanaman padi
+      (ledger L65). Di sawah irigasi selisihnya dipenuhi irigasi; sawah tadah hujan tidak memiliki pasokan semacam itu. Indeks
+      ini mengukur seberapa jauh hujan lebih sedikit daripada biasanya, yang tidak sama dengan cekaman air pada tanaman.
+
+      ## 3. Normal dengan window function
+
+      Normal sebuah dasarian adalah rata-rata hujan unit, musim, dan dasarian musim itu (1 sampai 10) selama tahun-tahun tanam
+      acuan. Sebagai window function, `avg(mm) FILTER (WHERE crop_year BETWEEN ...) OVER (PARTITION BY kabupaten_code,
+      season, dekad_no)` menghitungnya di samping setiap baris:
+
+      - window memuat semua tahun tanam dari unit, musim, dan dasarian yang sama; tanpa `ORDER BY` di dalam `OVER`, rata-rata
+        mencakup seluruh window (dengan `ORDER BY`, hasilnya menjadi rata-rata kumulatif);
+      - `FILTER` hanya membiarkan tahun-tahun acuan masuk ke rata-rata. Hanya window function yang juga merupakan agregat,
+        seperti `avg` dan `sum`, yang menerima `FILTER`; fungsi yang khusus window seperti `lead` dan `percent_rank` tidak
+        (ledger L67).
+
+      Kueri ini menunjukkannya untuk `UNIT`, musim MK1 dari `DRY_YEAR`.
+  - n: 8
+    en: "420d20c06ca3"
+    id: |-
+      Di sini kueri hanya mempertahankan satu unit dan satu musim, sehingga window dipartisi berdasarkan `dekad_no` saja.
+      `WHERE crop_year = DRY_YEAR` diterapkan di kueri luar, setelah window function: di dalam CTE semua tahun tanam sejak
+      1981 ada, sehingga normalnya adalah rata-rata 30 tahun acuan meskipun hanya satu tahun yang ditampilkan.
+
+      **Periksa sebelum lanjut.** Setiap `below_normal` adalah `normal_mm - mm` bila nilainya positif dan 0 bila dasarian
+      itu lebih basah daripada normal. Pada musim ini setiap dasarian kekurangan hujan, sehingga defisitnya sama dengan normal
+      dikurangi hujan; dengan satu dasarian yang lebih basah, defisit akan lebih besar daripada selisih itu. Total fase yang
+      dicetak di atas tabel muncul lagi di bagian 6. Gambarnya menampilkan musim yang sama terhadap normalnya.
+  - n: 10
+    en: "db154b41fd29"
+    id: |-
+      ## 4. Hujan, normal, dan defisit untuk setiap unit, musim, tahun tanam, dan fase
+
+      Tabel `idx.season_index` dimulai dengan hujan, normal, dan defisit; peringkatnya menyusul di bagian 5 dan 6. Kueri ini
+      menghitung normal untuk semua unit sekaligus (window dipartisi berdasarkan unit, musim, dan dasarian), lalu
+      mengelompokkan dasarian dua kali: menurut fase, dan untuk seluruh musim dengan nama fase `'season'`. `UNION ALL`
+      menumpuk keduanya, sehingga setiap unit, musim, dan tahun tanam memiliki empat baris. Constraint yang ditambahkan setelah
+      pembangunan menyatakan aturan kolom-kolomnya: tidak ada nilai yang hilang, dan defisit antara 0 dan normalnya. Komentar
+      tabel mencatat pengaturan yang dipakai untuk membangunnya. Pembangunannya memakan waktu sekitar satu detik.
+  - n: 12
+    en: "a0abab1dd7aa"
+    id: |-
+      `array_position(ARRAY[...], stage)` mengurutkan fase menurut tempatnya di dalam array, bukan menurut abjad.
+
+      **Periksa sebelum lanjut.** Setiap musim dan fase seharusnya memiliki 99 x 45 = 4.455 baris (jumlah unit kali tahun
+      tanam 1981-2025). MH memiliki normal yang jauh lebih besar daripada MK1, sehingga defisitnya dalam milimeter juga lebih
+      besar; karena itulah indeks ini bekerja dengan peringkat, yang menempatkan musim atau unit yang basah dan yang kering
+      pada skala yang sama. Satu musim penuh jarang sama sekali tanpa defisit, tetapi satu fase tidak memiliki defisit pada
+      sekitar satu dari sepuluh musim (`zero_deficit_pct`); bagian 5 menunjukkan akibatnya pada peringkat.
+
+      ## 5. Memberi peringkat tanpa menggeser masa lalu
+
+      Defisit 150 mm tidak banyak berarti dengan sendirinya: itu kekurangan yang parah bila normalnya 200 mm dan kecil bila
+      normalnya 1.000 mm. Seri ini memberi peringkat setiap defisit di antara defisit-defisit dari unit, musim, dan fase yang
+      sama. Alat yang paling jelas adalah window function `percent_rank() OVER (PARTITION BY ... ORDER BY deficit_mm)`.
+      Fungsi ini mengembalikan (rank - 1) / (n - 1), dengan rank adalah tempat baris itu dalam urutan (baris yang seri
+      berbagi tempat terendah) dan n jumlah baris dalam partisi. Partisinya adalah seluruh rekaman, dan rekaman itu terus
+      bertambah: ketika satu tahun tanam ditambahkan, n bertambah satu dan setiap peringkat dapat bergeser. Sel ini memberi
+      peringkat defisit musim dua kali, sekali dengan rekaman yang berakhir pada tahun tanam terakhir dan sekali dengan
+      rekaman yang berakhir setahun lebih awal, lalu menghitung berapa banyak tahun tanam masa lalu yang sama-sama ada yang
+      mendapat peringkat berbeda.
+  - n: 14
+    en: "7877787777b8"
+    id: |-
+      **Periksa sebelum lanjut.** Sebagian besar musim masa lalu berganti peringkat ketika satu tahun ditambahkan, karena
+      setiap peringkat adalah bagian dari total yang baru saja bertambah. Perubahannya tampak kecil, tetapi pembayaran yang
+      dimulai pada sebuah ambang mengubah perubahan kecil menjadi pembayaran atau tidak sama sekali: dalam tinjauan rancangan
+      ini, menambahkan satu tahun tanam mengubah pembayaran ratusan unit-musim masa lalu (ledger L73).
+
+      Perbaikannya adalah memberi peringkat terhadap himpunan yang tetap: defisit-defisit dari 30 tahun acuan. PostgreSQL
+      memiliki bentuk `percent_rank` tepat untuk ini, sebuah *hypothetical-set aggregate*, yang ditulis dengan
+      `WITHIN GROUP (ORDER BY ...)` yang sama seperti `percentile_disc` di Bab 7: `percent_rank(x) WITHIN GROUP (ORDER BY v)`
+      mengembalikan peringkat yang akan dimiliki x jika ditambahkan ke nilai-nilai v. Untuk defisit x dan 30 defisit acuan,
+      hasilnya adalah (jumlah defisit acuan di bawah x) / 30:
+
+      - 0 untuk defisit yang tidak lebih besar daripada defisit acuan terkecil, termasuk setiap fase tanpa defisit;
+      - paling tinggi 29/30 di dalam tahun-tahun acuan (defisit acuan terbesar memiliki 29 di bawahnya);
+      - 1 hanya untuk musim di luar 1991-2020 dengan defisit lebih besar daripada ke-30 defisit acuan.
+
+      Menambahkan satu tahun ke rekaman menambah satu baris tetapi tidak mengubah peringkat mana pun, karena himpunan acuannya
+      tetap sama (ledger L80).
+  - n: 15
+    en: "9b965dd76091"
+    id: |-
+      Hypothetical-set aggregate tidak dapat dipakai sebagai window function (ledger L78), sehingga setiap baris di-join dengan
+      30 baris acuan dari unit, musim, dan fasenya, dan agregat dijalankan sekali per kelompok. x pada `percent_rank(x)` harus
+      memiliki satu nilai per kelompok, karena itulah `a.deficit_mm` ada di dalam `GROUP BY`.
+
+      Sel ini menambahkan kolom `deficit_prank` ke tabel dan mengisinya dengan `UPDATE ... FROM`, yang memperbarui setiap
+      baris dari baris yang cocok pada sebuah subkueri; `(t.a, t.b, ...) = (r.a, r.b, ...)` membandingkan keempat kolom kunci
+      sekaligus, seperti empat persamaan yang digabung dengan `AND`. Urutannya: tambahkan kolom, isi, lalu larang nilai kosong
+      dan nilai di luar 0 sampai 1. Pada baris musim, `deficit_prank` memberi peringkat pada total defisit musim itu; kolom ini
+      disimpan untuk perbandingan, dan indeksnya adalah kolom dari bagian 6.
+  - n: 17
+    en: "bd6a4d480f39"
+    id: |-
+      **Periksa sebelum lanjut.** Tidak boleh ada peringkat di bawah 0 atau di atas 1, dan tidak ada tahun acuan yang
+      mencapai 1. Baris-baris bernilai 1 seharusnya semuanya berada di luar 1991-2020. Perhatikan proporsi peringkat fase acuan
+      yang tepat 0: setiap fase tanpa defisit berbagi peringkat 0, sehingga peringkatnya tidak tersebar merata dari 0 sampai
+      29/30 melainkan menumpuk di 0 dan hampir merata di atasnya. Fase tanpa hujan sama sekali juga seri, di puncak, karena
+      defisitnya sama dengan normalnya.
+
+      ## 6. Indeks berbobot sama
+
+      Indeks sebuah musim adalah rata-rata ketiga peringkat fasenya. Indeks ini ditaruh di baris `'season'`, dalam kolom
+      `stage_mean_prank`; di baris fase nilainya tetap `NULL`. Kueri ini memakai pola window yang sama seperti bagian 3:
+      `avg(deficit_prank) FILTER (WHERE stage <> 'season') OVER (PARTITION BY kabupaten_code, season, crop_year)` mengambil
+      rata-rata ketiga baris fase di samping setiap baris dari musim yang sama, dan `UPDATE` menyimpannya di baris musim.
+
+      Rata-ratanya dibulatkan sampai 12 desimal. Peringkat-peringkat itu adalah pecahan k/30 yang disimpan sebagai bilangan
+      floating-point biner, yang tidak dapat menyimpan sebagian besar pecahan itu secara tepat, dan rata-rata tiga bilangan
+      semacam itu dapat jatuh satu langkah (sekitar 2e-16) dari bilangan yang paling dekat dengan nilai eksaknya. Dua musim
+      dengan indeks sebenarnya yang sama kemudian dapat berbeda pada bit terakhir, dan pada titik picu selisih itu akan
+      menentukan apakah sebuah musim membayar: sebelum pembulatan, 11 unit-musim dalam uji balik membayar kurang dari
+      sepersemiliar uang pertanggungan semata-mata karena alasan itu (ledger L166). Pembulatan memberi setiap rata-rata yang
+      sama nilai yang sama.
+  - n: 19
+    en: "ba195f4070de"
+    id: |-
+      `CHECK` yang ditambahkan di akhir menyatakan aturan kolom ini di dalam tabel itu sendiri: ada nilai di setiap baris musim
+      dan tidak ada di baris fase mana pun.
+
+      **Periksa sebelum lanjut.** Rata-rata tiga peringkat berkumpul ke tengah, karena sebuah musim jarang menjadi yang paling
+      kering di ketiga fase sekaligus. Bandingkan persentil ke-80 dan ke-95 di atas dengan 0,8 dan 0,95: pada tahun-tahun
+      acuan, indeks 0,8 tercapai jauh lebih jarang daripada satu dari lima musim. Ambang seperti "indeks di atas 0,8" karena
+      itu tidak berarti kekeringan 1-dari-5; Bab 9 mengambil titik picu dan titik keluarnya (Bab 1, bagian 2) sebagai
+      persentil dari indeks itu sendiri.
+
+      Gambarnya menampilkan indeks `UNIT` sepanjang rekaman, untuk kedua musim, dan tabelnya mendaftar lima musim MK1 terkering
+      unit itu. Musim yang berakhir setelah tanggal batas final data curah hujan ditandai `provisional`: hujannya masih dapat
+      berubah pada rilis CHIRPS berikutnya (`idx.data_status`, Bab 4).
+  - n: 21
+    en: "5f4312bde8be"
+    id: |-
+      **Periksa sebelum lanjut.** Lima musim MK1 terkering `UNIT` mencampur tahun-tahun dari dalam dan luar periode acuan,
+      dan sebuah tahun tanam dapat kering pada satu musim tetapi tidak pada musim lainnya (bandingkan kedua kolom indeks).
+      Musim yang ditandai `provisional` bertumpu pada curah hujan yang masih dapat berubah; Bab 10 memisahkan musim-musim
+      semacam itu dari rekaman final.
+
+      `DRY_YEAR` tidak berada di urutan teratas, meskipun setiap dasarian MK1-nya kekurangan hujan (bagian 3). Tabel di bawah
+      daftar itu menunjukkan alasannya: fase vegetatif dan reproduktifnya berperingkat tinggi, tetapi fase pemasakannya tidak
+      setinggi itu, dan indeks merata-ratakan ketiga peringkat dengan bobot yang sama. Musim yang ekstrem pada dua fase dan
+      sedang pada fase ketiga tidak menempati urutan teratas; total defisit musim (`deficit_prank` pada baris musim) memberinya
+      peringkat lebih tinggi.
+
+      ## 7. Memeriksa dengan pandas
+
+      Sel ini menghitung ulang seluruh indeks `UNIT` dengan pandas dari `idx.season_dekad` dan `idx.dekad_rain`, menurut
+      definisi di bagian 3 sampai 6, tanpa window function atau `percent_rank`, lalu membandingkan setiap baris dengan
+      tabelnya. Sel ini berhenti dengan galat jika ada baris yang berbeda, termasuk nilai yang ada di satu sisi dan hilang di
+      sisi lain.
+  - n: 23
+    en: "a493170d6a44"
+    id: |-
+      **Periksa sebelum lanjut.** Defisitnya sama sampai pembulatan floating-point dan peringkatnya sama persis: peringkat
+      adalah sebuah hitungan dibagi 30, sehingga peringkat yang berbeda berarti hitungan yang berbeda, bukan pembulatan.
+      Pemeriksaan ini memakai join kalender dan hujan yang sama seperti tabelnya; checkpoint di bawah memastikan join itu
+      tidak kehilangan satu dasarian pun.
+  - n: 24
+    en: "3b785ea0b373"
+    id: |-
+      ## Checkpoint
+
+      Sel di bawah memeriksa, dalam sesi baru, apa yang diandalkan Bab 9:
+
+      - empat baris per unit pertanggungan, musim, dan tahun tanam sejak 1981, setiap musim dibangun dari kesepuluh
+        dasariannya;
+      - 30 tahun acuan di balik setiap peringkat;
+      - hujan dan defisit fase yang jumlahnya sama dengan milik musim;
+      - peringkat antara 0 dan 1, di bawah 1 pada setiap tahun acuan;
+      - indeks berbobot sama di setiap baris musim, sama dengan rata-rata ketiga peringkat fase, dan tidak ada di baris fase
+        mana pun.
+
+      Sel ini hanya bergantung pada sel persiapan.
+  - n: 26
+    en: "39ed8554bd22"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `... is missing: run Chapters 3 to 7 first` | bab sebelumnya belum dijalankan | jalankan bab itu lebih dulu |
+      | `UNIT ... is not an insured unit` | pengaturan di sel persiapan berubah | pakai kode dari `idx.insured_unit` |
+      | `REF ... must lie within the crop years ...` | periode acuan melewati batas indeks | jaga `REF` di antara `FIRST_YEAR` dan tahun tanam terakhir yang dicetak sel persiapan |
+      | Anda mengubah `REF` atau `FIRST_YEAR`, tetapi keluarannya tidak berubah | tabel sudah dibangun sebelumnya dengan pengaturan lama (komentarnya, yang dicetak di bagian 4, menyebutkannya) | hapus tabel-tabel bab berikutnya lebih dulu, lalu `DROP TABLE idx.season_index`, dan jalankan bagian 4 sampai 6 lagi |
+      | `column "deficit_prank" of relation "season_index" contains null values` | pembaruan di bagian 5 tidak menemukan baris acuan untuk sebagian kelompok | periksa `REF` seperti di atas, `DROP TABLE idx.season_index`, lalu jalankan bagian 4 sampai 6 lagi |
+      | `idx.season_index already exists`, padahal `idx.season_dekad` atau `idx.dekad_rain` sudah berubah | sel-sel ini tidak pernah menghapus tabel yang dipakai bab berikutnya | hapus tabel-tabel bab berikutnya lebih dulu, lalu `DROP TABLE idx.season_index`, dan jalankan bagian 4 sampai 6 lagi (Bab 7, Pemecahan masalah: tanpa `CASCADE`) |
+  - n: 27
+    en: "6d39534a78c7"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki `idx.season_index`, dengan satu baris per unit pertanggungan, musim, tahun tanam dari 1981 sampai
+      tahun lengkap terakhir (2025, yang musim-musimnya bersifat sementara), dan fase (ditambah `'season'` untuk seluruh
+      musim):
+
+      - `rain_mm`, `normal_mm`, dan `deficit_mm`: hujan, normal 1991-2020-nya, dan milimeter di bawah normal;
+      - `deficit_prank`: peringkat defisit terhadap 30 tahun acuan dari unit, musim, dan fase yang sama;
+      - `stage_mean_prank` (baris musim): indeks kekeringan berbobot sama, makin tinggi makin kering. Inilah kolom yang menjadi
+        dasar kontrak di Bab 9.
+
+      Dalam prosesnya Anda menghitung normal dengan agregat window yang difilter, melihat peringkat window menggeser masa
+      lalu, dan memperbaikinya dengan hypothetical-set aggregate terhadap acuan yang tetap. Indeks ini adalah peringkat
+      kekurangan curah hujan, bersifat ilustratif dan bukan ukuran kehilangan hasil panen: Bab 11 membandingkannya dengan
+      kerusakan yang dilaporkan.
+  - n: 28
+    en: "417d03ad4cd8"
+    id: |-
+      ## Selanjutnya
+
+      [Bab 9](09-contract.ipynb) mengubah indeks menjadi kontrak: titik picu dan titik
+      keluar per unit dari persentil 1991-2020 indeks itu sendiri, dan pembayaran yang naik di antara keduanya.
+  - n: 29
+    en: "536aa31ada8c"
+    id: |-
+      ## Referensi
+
+      - WMO (2021). Updated 30-year reference period reflects changing climate,
+        <https://wmo.int/media/news/updated-30-year-reference-period-reflects-changing-climate> (ledger L78)
+      - FAO. Irrigation Water Management, Training manual 3, Table 14, <https://www.fao.org/4/s2022e/s2022e07.htm>
+        (ledger L65)
+      - Pemilihan indeks di antara kandidat: ledger L60 sampai L63; mengapa peringkat terhadap acuan yang tetap: ledger L73,
+        ledger L80
+      - Dokumentasi PostgreSQL 18: window function dan FILTER, <https://www.postgresql.org/docs/18/sql-expressions.html>
+        (ledger L67); `percent_rank` sebagai window function, <https://www.postgresql.org/docs/18/functions-window.html>;
+        hypothetical-set aggregate, <https://www.postgresql.org/docs/18/functions-aggregate.html>; `UPDATE ... FROM`,
+        <https://www.postgresql.org/docs/18/sql-update.html>; `ALTER TABLE`, <https://www.postgresql.org/docs/18/sql-altertable.html>

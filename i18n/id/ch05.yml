@@ -1,0 +1,333 @@
+# Bab 5, edisi Bahasa Indonesia. Build: python tools/i18n.py build 5
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch05.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 5
+source: en/05-paddy-units.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# paddy area (ha) of an insured unit, section 6": "# luas sawah (ha) sebuah unit pertanggungan, bagian 6"
+  "# each line of the checksum file reads \"sha256  filename\"": "# setiap baris file checksum berbentuk \"sha256  filename\""
+  "#| fig-alt: Map of Java's insured units shaded by the rainfed share of their paddy, with the kabupaten/kota that are not insured in grey.": "#| fig-alt: Peta unit pertanggungan di Jawa yang diarsir menurut proporsi sawah tadah hujan, dengan kabupaten/kota yang tidak diasuransikan berwarna abu-abu."
+  "#| fig-alt: Close-up map of rice-field polygons in a 4 by 4 km square in Kabupaten Indramayu, coloured by irrigation class, with irrigated and rainfed fields side by side.": "#| fig-alt: Peta dekat poligon sawah dalam persegi 4 kali 4 km di Kabupaten Indramayu, diwarnai menurut kelas irigasi, dengan sawah irigasi dan tadah hujan bersebelahan."
+  "# about 4 by 4 km": "# sekitar 4 kali 4 km"
+cells:
+  - n: 0
+    en: "764e4fef37e6"
+    id: |-
+      ---
+      title: "Bab 5: Sawah dan unit pertanggungan"
+      glance:
+        build: "ref.paddy_moa2015 (958.169 poligon sawah di Jawa dengan kelas irigasi, kabupaten/kota, dan luas) dan idx.insured_unit (kabupaten/kota dengan sawah setidaknya 1.000 ha)"
+        needs: "Bab 2 dan 3; koneksi internet pada eksekusi pertama; dua file (sekitar 940 MB) untuk diunduh ke data_dir; memori bebas sekitar 2 GB; ruang sekitar 3 GB di basis data"
+        time: "Sekitar 13 menit setelah file-file ada di data_dir (checkpoint mencetak waktunya), sebagian besar untuk pemuatan dan join di bagian 4 dan 5; eksekusi pertama juga mengunduh sekitar 940 MB"
+        level: "Menengah"
+      ---
+  - n: 1
+    en: "4da69f1bf3da"
+    id: |-
+      # Bab 5: Sawah dan unit pertanggungan
+
+      Bagi penanggung asuransi, hujan hanya penting di tempat tanaman yang diasuransikan tumbuh. Dalam bab ini Anda memuat
+      hampir sejuta bidang sawah di Jawa, yang dipetakan Kementerian Pertanian, ke dalam basis data: Anda memindahkannya dari
+      proyeksi petanya sendiri ke bujur dan lintang, memperbaiki bentuk yang tidak valid, mengukur luasnya pada sferoid, dan
+      memberi setiap bidang kabupaten/kota tempatnya berada. Dari bidang-bidang sawah itu Anda kemudian memilih unit
+      pertanggungan seri ini: kabupaten/kota dengan padi yang cukup untuk diasuransikan. Bab 6 memakai bidang-bidang yang sama
+      untuk memberi bobot curah hujan menurut letak padinya.
+  - n: 2
+    en: "5aa5c3c17d00"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - memproyeksikan ulang layer yang sistem koordinatnya tidak memiliki kode EPSG, dan mengukur pengaruh proyeksi peta
+        terhadap luas;
+      - mengalirkan file besar ke PostGIS secara bertahap dengan `COPY`, sambil menjaga pemakaian memori tetap kecil;
+      - memasukkan poligon ke unit administrasi dengan `ST_PointOnSurface` dan spatial join, dan menunjukkan mengapa tidak
+        memakai `ST_Centroid`;
+      - mempercepat join titik-dalam-poligon atas poligon besar dengan `ST_Subdivide`;
+      - mendefinisikan unit analisis dengan `GROUP BY ... HAVING`, dengan aturannya disimpan sebagai satu kueri yang dapat direproduksi.
+  - n: 3
+    en: "c0d16028fedf"
+    id: |-
+      **Sebelum menjalankan** bab ini:
+
+      - selesaikan [Bab 2](02-setup.ipynb) dan [Bab 3](03-boundaries-damage.ipynb), yang `ref.kabupaten`-nya memberi setiap
+        bidang sawah unitnya;
+      - pastikan Anda daring pada eksekusi pertama, yang mengunduh dua file (sekitar 940 MB) ke `data_dir`; eksekusi
+        berikutnya menemukannya di sana;
+      - sediakan memori bebas sekitar 2 GB dan ruang kosong sekitar 3 GB untuk basis data (bagian 5 mencetak ukurannya);
+      - sediakan sekitar 13 menit untuk seluruh bab, sebagian besar di bagian 4 dan 5, yang mencetak kemajuannya. Langkah
+        yang tabelnya sudah ada dilewati pada eksekusi kedua.
+  - n: 4
+    en: "2059644faae7"
+    id: |-
+      ## 1. Persiapan
+
+      Sel persiapan membaca `config.yml`, mendefinisikan `connect()` dan `ENGINE` seperti di Bab 3, memeriksa bahwa
+      `ref.kabupaten` sudah ada, dan menetapkan satu-satunya parameter bab ini, `MIN_HA`, luas sawah yang dibutuhkan sebuah
+      kabupaten/kota untuk menjadi unit pertanggungan (bagian 6).
+  - n: 6
+    en: "2b5d4094c263"
+    id: |-
+      ## 2. Sawah di Jawa
+
+      Bidang-bidang sawah ini berasal dari Kementerian Pertanian: dua layer untuk Jawa bertanggal 2015, satu untuk sawah
+      irigasi dan satu untuk sawah tadah hujan, dengan kelas irigasi untuk setiap bidang (ledger L39). Kelas irigasinya
+      adalah *irigasi teknis*, *semi teknis*, dan *sederhana*; sawah *tadah hujan* tidak memiliki irigasi, sehingga airnya
+      berasal dari hujan. Kelas irigasi inilah alasan seri ini memakai layer tersebut: peta nasional lahan sawah yang lebih
+      baru, *lahan baku sawah* 2024, sesuai dengan luas resmi Jawa tahun 2024 tetapi tidak memuat atribut di Jawa (ledger
+      L38).
+
+      Seri ini menyediakan kedua layer sebagai file GeoParquet dengan kolom-kolom yang dipakainya, tanpa perubahan geometri
+      maupun proyeksi (ledger L154). Data ini tidak disertai lisensi atau ketentuan penggunaan (ledger L154). Sel berikut
+      mengunduh file-file itu jika belum ada di `data_dir`, sambil mencetak kemajuan, dan memeriksanya terhadap daftar
+      checksum di repositori. Unduhan ditulis ke file `.part` lebih dulu, sehingga unduhan yang terpotong tidak pernah
+      dianggap sebagai file utuh.
+  - n: 8
+    en: "110c738bfdce"
+    id: |-
+      ## 3. Proyeksi tanpa kode EPSG
+
+      EPSG adalah registri publik yang memberi nomor pada sistem koordinat: EPSG:4326, yang dipakai untuk setiap tabel
+      sejauh ini, adalah bujur dan lintang pada sferoid WGS 84. Proyeksi peta mengubah permukaan lengkung menjadi bidang datar
+      dengan x dan y dalam meter, dan setiap proyeksi mendistorsi sesuatu. Layer ini memakai proyeksi Mercator dengan
+      pengaturannya sendiri (ledger L154), yang tidak memiliki nomor EPSG. Karena itu file ini menyimpan deskripsi lengkap
+      sistem koordinatnya dalam metadata, sebagai PROJJSON (bentuk JSON dari deskripsi itu); sel ini mencetaknya sebagai WKT,
+      Well-Known Text, bentuk teks standar lainnya.
+
+      Sel ini hanya membaca yang dibutuhkannya: jumlah baris dari metadata file, dan sawah irigasi di satu kabupaten,
+      Indramayu di pantai utara Jawa Barat, dengan filter pada kode kementerian (`KODE_BPS`).
+  - n: 10
+    en: "04102e19ff03"
+    id: |-
+      **Periksa sebelum lanjut.** Tanpa kode EPSG, proyeksi bernama "Custom" berbasis Mercator, satuan dalam meter.
+      Kolom-kolomnya: `KODE_BPS`, kode kabupaten yang ditulis kementerian, disimpan sebagai bilangan desimal (3212.0);
+      `IRIGASI_09`, kelas irigasi; `INTENS_09` dan `PRODUK_09`, kelas intensitas tanam dan hasil panen, yang tidak dipakai
+      seri ini; dan `HECTARES`, luas yang dihitung kementerian.
+
+      Bagaimana proyeksi ini memperlakukan luas? Sel berikut mengukur luas total sawah irigasi Indramayu dengan dua cara:
+      pada bidang datar Mercator dari file, dan dalam proyeksi luas-sama, EPSG:6933, yang luas datarnya sama dengan luas pada
+      sferoid ([EPSG:6933](https://epsg.io/6933)); dan menampilkan `HECTARES` dari file di sampingnya.
+  - n: 12
+    en: "33ce457a8dd7"
+    id: |-
+      Pada bidang Mercator, sawah Indramayu menjadi 1,3% terlalu luas. Kolom `HECTARES` di file sama dengan luas Mercator:
+      kementerian mengukur bidang-bidang sawahnya pada proyeksi ini, untuk setiap bidang di kedua file (ledger L156). Bagian
+      5 menunjukkan bahwa peregangannya lebih besar untuk Jawa secara keseluruhan daripada untuk Indramayu, karena
+      peregangan itu membesar seiring jarak dari khatulistiwa. Karena itu luas dalam seri ini tidak pernah diambil dari
+      bidang Mercator file: seri ini mengukur setiap bidang pada sferoid di dalam basis data (bagian 5).
+  - n: 13
+    en: "5d1551405f44"
+    id: |-
+      ## 4. Masuk ke basis data, secara bertahap
+
+      Bidang-bidang sawah dipindahkan ke EPSG:4326, sistem koordinat `ref.kabupaten`, sebelum masuk ke basis data, sehingga
+      keduanya dapat di-join. PostGIS dapat mentransformasi geometri yang proyeksinya diberikan sebagai teks
+      (`ST_Transform(geom, from_proj, 4326)`), tetapi PostGIS lalu membaca ulang deskripsi proyeksi itu untuk setiap baris:
+      untuk layer ini, beberapa menit per 20.000 bidang (ledger L158). PostGIS juga dapat mempelajari proyeksi itu sekali
+      saja, sebagai baris baru di `spatial_ref_sys`, tabel sistem koordinat yang dikenal PostGIS, yang nomor barisnya adalah
+      SRID. Cara yang lebih sederhana, yang dipakai di sini, adalah membiarkan geopandas mentransformasi bidang-bidang itu di
+      Python dengan deskripsi dari file; hasilnya sama dengan PostGIS sampai bit terakhir sebuah koordinat (ledger L158).
+
+      Membaca seluruh file dan mentransformasinya sekaligus membutuhkan memori 6 GB atau lebih (ledger L158). Karena itu sel
+      ini mengalirkan setiap file: pyarrow membacanya 50.000 baris sekaligus (`iter_batches`), dan setiap batch
+      ditransformasi dan ditulis ke basis data sebelum batch berikutnya dibaca. Penulisan memakai `COPY`, pemuat massal
+      PostgreSQL (Bab 3), dengan setiap geometri dikirim sebagai EWKB dalam heksadesimal, bentuk biner ringkas yang membawa
+      SRID.
+
+      Setiap bidang mendapat nomor, `fid`, sesuai urutan dalam file (irigasi lebih dulu), yang menjadi kuncinya mulai dari
+      sini: `OBJECTID` milik kementerian sendiri dipakai bersama oleh ratusan ribu bidang yang berbeda sehingga tidak dapat
+      menjadi kunci (ledger L156). Poligon tunggal dijadikan multipoligon (`MultiPolygon([p])`), agar kolomnya memiliki satu
+      tipe geometri. Nama kolom ditulis dengan huruf kecil, karena PostgreSQL mengubah nama tanpa tanda kutip menjadi huruf
+      kecil. Tabel mentah diganti jika sel ini dijalankan lagi sebelum bagian 5 membangun `ref.paddy_moa2015`.
+  - n: 15
+    en: "a7874579553e"
+    id: |-
+      **Periksa sebelum lanjut.** Tabel mentah seharusnya memuat setiap bidang dari kedua file, 568.025 + 390.181 =
+      958.206 (jumlah yang dicetak di bagian 3), semuanya dalam SRID 4326 dan di dalam rentang bujur dan lintang Jawa. SRID 0,
+      atau koordinat dalam ratusan ribu, berarti transformasi tidak terjadi.
+  - n: 17
+    en: "2c661f631893"
+    id: |-
+      ## 5. Memperbaiki, memasukkan ke unit, dan mengukur dengan SQL
+
+      Tiga hal mengubah salinan mentah menjadi `ref.paddy_moa2015`, semuanya dalam satu pernyataan:
+
+      - **memperbaiki**: seperti di Bab 3, `ST_MakeValid` memperbaiki poligon yang sisi-sisinya saling memotong,
+        `ST_CollectionExtract(..., 3)` mempertahankan bagian poligonnya, dan `ST_Multi` mempertahankan tipenya; tabel mentah tetap
+        seperti saat dimuat;
+      - **memasukkan ke unit**: setiap bidang menjadi milik kabupaten/kota yang memuat sebuah titik di dalamnya, dari
+        `ST_PointOnSurface`, titik yang dijamin terletak pada poligon. `ST_Centroid`, pusat massa, dapat jatuh di luar bidang
+        yang melengkung atau berbentuk cincin ([ST_Centroid](https://postgis.net/docs/ST_Centroid.html)); pemeriksaan
+        setelah bagian ini menghitung seberapa sering. Bidang yang melintasi batas tidak dipotong: bidang itu dihitung utuh
+        untuk unit tempat titik dalamnya berada. Bidang yang titiknya tidak berada di kabupaten/kota mana pun tidak
+        diikutkan;
+      - **mengukur**: `ST_Area(geometry::geography)` mengukur setiap bidang pada sferoid, dalam meter persegi, dibagi 10.000
+        untuk hektare.
+
+      Pertama, percepatannya. Uji titik-dalam-poligon memakan waktu sebanding dengan jumlah verteks poligon, dan
+      kabupaten/kota dari Bab 3 memiliki 2,9 juta verteks seluruhnya (ledger L146). `ST_Subdivide` memotong setiap
+      kabupaten/kota menjadi potongan-potongan dengan paling banyak 256 verteks
+      ([ST_Subdivide](https://postgis.net/docs/ST_Subdivide.html)). Dengan indeks GiST pada potongan-potongan itu, setiap
+      titik hanya diuji terhadap beberapa potongan kecil yang kotak pembatasnya memuat titik tersebut. Membangun tabel
+      terhadap kabupaten/kota utuh memakan waktu sekitar 25 menit di komputer penulis, terhadap potongan-potongan sekitar 6
+      menit (ledger L157). Potongan-potongan itu dimasukkan ke tabelnya sendiri, `UNLOGGED` karena dibuang setelah langkah
+      berikutnya (PostgreSQL lalu melewati write-ahead log, jurnal pemulihannya saat crash).
+  - n: 19
+    en: "4447e44bacbb"
+    id: |-
+      Sekarang tabelnya sendiri: didefinisikan lebih dulu, agar kuncinya adalah `id`, yaitu `fid` dari bagian 4, dan bidang
+      yang cocok dengan dua potongan akan ditolak oleh primary key alih-alih terhitung dua kali. Inilah langkah yang lama:
+      sekitar lima menit, tanpa keluaran sampai selesai.
+  - n: 21
+    en: "7a9f6a3350b4"
+    id: |-
+      Lalu sentuhan akhirnya, masing-masing diukur waktunya: foreign key ke `ref.kabupaten`, indeks GiST untuk kueri spasial,
+      indeks pada `kabupaten_code` untuk penjumlahan di bagian 6, sebuah komentar, statistik baru, dan penghapusan
+      potongan-potongan. Sel ini diakhiri dengan ukuran kedua tabel.
+  - n: 23
+    en: "eb7f4863ce02"
+    id: |-
+      **Periksa sebelum lanjut.** Empat pemeriksaan. Pertama, apa yang tidak diikutkan: bidang-bidang di tabel mentah yang
+      tidak ada di `ref.paddy_moa2015` seharusnya sedikit, dan tidak satu pun berupa geometri kosong; itu adalah bidang yang
+      titik dalamnya tidak berada di kabupaten/kota mana pun, di lepas pantai atau di luar Jawa. Kedua, mengapa
+      `ST_PointOnSurface`: berapa banyak bidang yang centroid-nya berada di luar dirinya sendiri, tempat centroid akan
+      memasukkannya ke unit yang salah atau tidak ke unit mana pun.
+  - n: 25
+    en: "96ec7004f239"
+    id: |-
+      Ketiga, total-totalnya: jumlah bidang dan hektare per kelas irigasi dari luas sferoid, di samping `HECTARES` dari file
+      (luas Mercator). `GROUP BY ROLLUP (regime, irigasi_09)` menambahkan baris subtotal, satu per regime dan satu total
+      keseluruhan; `GROUPING(column)` bernilai 1 pada baris tempat kolom itu diagregasi (*rolled up*), yang dipakai kueri untuk
+      memberinya label `all`.
+  - n: 27
+    en: "161ef0ab3043"
+    id: |-
+      Kelas irigasi mengikuti regime: file tadah hujan hanya memuat *tadah hujan*. Untuk Jawa secara keseluruhan, luas
+      Mercator dari file melebihi luas sferoid lebih banyak daripada untuk Indramayu: sebagian besar sawah Jawa terletak lebih
+      jauh dari khatulistiwa, dan peregangan Mercator membesar seiring jarak (bagian 3).
+
+      Keempat, hasil pemasukan ke unit dibandingkan dengan kode milik kementerian. Setiap bidang membawa `KODE_BPS`; kueri
+      ini menghitung seberapa sering kode itu sama dengan kabupaten/kota yang ditemukan berdasarkan lokasi
+      (`kode_bps::int::text` mengubah 3212.0 menjadi '3212'), dan menampilkan kelompok terbesar tempat keduanya berbeda.
+  - n: 29
+    en: "818842bed38f"
+    id: |-
+      Hampir semua bidang membawa kode unit tempatnya berada. Sebagian besar luas yang tidak demikian berada dalam satu
+      kelompok: bidang yang diberi kode Ciamis oleh kementerian tetapi terletak di Pangandaran, kabupaten yang memiliki
+      kodenya sendiri di file batas wilayah. Kode 0 berarti kementerian sama sekali tidak menulis kode (ledger L158). Seri ini
+      memasukkan bidang ke unit berdasarkan lokasi, sehingga kode-kode ini tidak memengaruhi unit.
+
+      Terakhir, pemeriksaan sampel terhadap bagian 3: sawah irigasi Indramayu, berdasarkan lokasi, seharusnya mendekati
+      111.759 ha yang diukur di sana dalam proyeksi luas-sama (kedua himpunan sedikit berbeda, karena bagian 3 memilih
+      berdasarkan kode kementerian).
+  - n: 31
+    en: "149d8079427f"
+    id: |-
+      ## 6. Unit pertanggungan
+
+      Kontrak asuransi membutuhkan unit: wilayah tempat indeks dihitung dan pembayaran dilakukan. Seri ini mengasuransikan
+      kabupaten/kota, tingkat paling rinci tempat laporan kerusakan Bab 3 tersedia (ledger L1), dan hanya yang memiliki
+      sawah setidaknya `MIN_HA` = 1.000 ha. Di bawah itu adalah kota-kota yang sawahnya tinggal sedikit: ke-20 unit di bawah
+      1.000 ha seluruhnya kota atau Kepulauan Seribu, bersama-sama memuat 0,22% sawah Jawa (ledger L40), dan kontrak untuk
+      mereka hampir tidak mengasuransikan apa pun. Unit yang lebih kecil, kecamatan, sudah dipertimbangkan: curah hujan
+      sebuah kecamatan berkorelasi dengan curah hujan kabupatennya dengan median 0,99 (ledger L42), dan terhadap kerusakan
+      kekeringan yang dilaporkan, indeks kecamatan tidak mengurutkan kejadian dengan lebih baik (ledger L43).
+
+      `GROUP BY` menjumlahkan bidang per kabupaten/kota, `FILTER` membagi jumlah itu menurut regime, `coalesce` mengubah
+      "tidak ada sawah tadah hujan" menjadi 0 ha (di sini benar-benar nol, bukan nilai yang hilang), dan `HAVING` mempertahankan unit di atas ambang. `round` bekerja pada tipe `numeric`, karena itu ada cast. Ambangnya diteruskan sebagai parameter
+      (`%(min_ha)s`), yang dapat dilakukan psycopg di sini karena `CREATE TABLE ... AS` memuat sebuah kueri; psycopg tidak
+      dapat melakukannya di dalam definisi tabel. Hasilnya adalah tabel kecil, `idx.insured_unit`, yang di-join oleh setiap
+      bab berikutnya. Untuk mencoba ambang lain, hapus tabelnya lebih dulu (lihat Pemecahan masalah) atau jalankan kueri
+      tanpa `CREATE TABLE ... AS`.
+  - n: 33
+    en: "76cacf39e312"
+    id: |-
+      `percentile_cont(0.5) WITHIN GROUP (ORDER BY paddy_ha)` adalah median: agregat ordered-set, yang membutuhkan
+      nilai-nilainya dalam urutan. **Periksa sebelum lanjut.** Unit-unit itu memuat hampir seluruh sawah Jawa: bandingkan
+      `paddy_ha` dengan `java_paddy_ha`. Kueri berikutnya menampilkan kabupaten/kota yang tidak diikutkan, dengan luas
+      sawahnya: semestinya kota dan pulau-pulau Kepulauan Seribu (yang tipenya terpotong di sumbernya, Bab 3), masing-masing
+      dengan sedikit padi atau tanpa padi sama sekali.
+  - n: 35
+    en: "bb3fa7bb80a8"
+    id: |-
+      Kabupaten/kota terbesar yang tidak diikutkan dan unit terkecil yang dipertahankan terpaut cukup jauh, sehingga ambang di
+      mana pun di antara keduanya memberi unit yang sama. Peta unit-unit, diarsir menurut proporsi sawahnya yang tadah hujan,
+      menunjukkan di mana padi tadah hujan merupakan bagian besar dari sawah; sel ini juga menampilkan lima unit dengan
+      proporsi tertinggi. Bentuknya disederhanakan untuk digambar, seperti di Bab 3.
+  - n: 37
+    en: "8340ca634072"
+    id: |-
+      ## 7. Melihat bidang sawah lebih dekat
+
+      Unit dibangun dari bidang-bidang sawah, jadi ada gunanya melihat seperti apa sebuah poligon sawah. Peta ini menampilkan
+      bidang-bidang sawah dalam persegi 4 kali 4 km di bagian barat Indramayu, tempat sawah irigasi dan tadah hujan
+      bersebelahan. Kueri ini lebih dulu membandingkan kotak pembatas dengan `&&`, yang memakai indeks GiST, lalu mempertahankan bidang yang benar-benar beririsan dengan persegi itu dengan `ST_Intersects`. Ubah `BOX` untuk melihat tempat lain.
+  - n: 39
+    en: "b55bb3b41a64"
+    id: |-
+      **Periksa sebelum lanjut.** Persegi itu seluruhnya berada di Indramayu (3212) dan memuat sawah irigasi maupun tadah
+      hujan. Ukuran poligonnya sangat beragam, dari pecahan hektare sampai puluhan hektare, dengan lahan yang tidak dipetakan
+      di antaranya. Unit pertanggungan menjumlahkan semuanya, dan Bab 6 menempatkan setiap bidang pada grid curah hujan
+      berdasarkan titik dalamnya.
+  - n: 40
+    en: "1371bc05a8c1"
+    id: |-
+      ## Checkpoint
+
+      Sel di bawah memeriksa, dalam sesi baru, apa yang diandalkan Bab 6: setiap bidang valid, berupa `MultiPolygon` dalam
+      EPSG:4326 dengan luas dan kabupaten/kota, setiap bidang hanya sekali (primary key), indeks GiST; setiap unit
+      pertanggungan pada atau di atas `MIN_HA` dan tidak ada unit di atasnya yang hilang; dan di setiap unit luas irigasi dan
+      tadah hujan berjumlah sama dengan totalnya. Sel ini hanya bergantung pada sel persiapan.
+  - n: 42
+    en: "d487bc8c76c2"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `relation "ref.kabupaten" does not exist` | Bab 3 belum dijalankan | jalankan Bab 3 lebih dulu |
+      | `404` saat mengunduh file | file tidak ada di URL dalam `config.yml` | periksa `paddy.url` terhadap halaman rilis repositori, <https://github.com/osgeoid/postgis-crop-insurance/releases> |
+      | `checksum does not match` | unduhan terpotong, atau file telah diganti | hapus file itu di `data_dir/paddy/moa2015` lalu jalankan sel itu lagi |
+      | `MemoryError`, atau kernel mati di bagian 4 | memori bebas lebih sedikit daripada yang dibutuhkan batch | tutup program lain, atau isi `BATCH = 20_000` lalu jalankan sel itu lagi |
+      | bagian 4 berhenti di tengah jalan | sel dihentikan | jalankan lagi: tabel mentah dibangun ulang dari awal (selama `ref.paddy_moa2015` belum ada) |
+      | `duplicate key value violates unique constraint "paddy_moa2015_pkey"` di bagian 5 | sebuah bidang cocok dengan dua potongan kabupaten/kota | ini tidak terjadi dengan batas wilayah Bab 3 (ledger L157); periksa bahwa `ref.kabupaten` tidak memiliki bentuk yang tumpang tindih |
+      | `ref.paddy_moa2015 already exists`, tetapi Anda ingin membangun ulang | sel-sel ini tidak pernah menghapus tabel yang mungkin dipakai bab berikutnya | `DROP TABLE idx.insured_unit, ref.paddy_moa2015` di sel baru (sebelum Bab 6 dibangun di atasnya), lalu jalankan bagian 4 sampai 6 lagi |
+      | `idx.insured_unit already exists` setelah mengubah `MIN_HA` | sel ini tidak membangun ulang tabel yang sudah ada | `DROP TABLE idx.insured_unit` (sebelum Bab 6 dibangun di atasnya), lalu jalankan bagian 6 lagi |
+  - n: 43
+    en: "5672e949500f"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki:
+
+      - `ref.paddy_moa2015`: sawah di Jawa dengan regime dan kelas irigasi, kabupaten/kota (berdasarkan titik dalam), luas
+        pada sferoid, geometri `MultiPolygon` yang valid dalam EPSG:4326, indeks GiST, dan kunci `id`;
+      - `idx.insured_unit`: kabupaten/kota dengan sawah setidaknya 1.000 ha, beserta luas irigasi dan tadah hujannya dalam
+        hektare, yaitu unit untuk setiap bab berikutnya;
+      - `raw.paddy_moa2015`: bidang-bidang sawah seperti saat dimuat dan diproyeksikan ulang, yang tidak dipakai oleh apa
+        pun; hapus untuk membebaskan ruang yang dicetak di bagian 5 (`DROP TABLE raw.paddy_moa2015`);
+      - di `data_dir`: kedua file sawah (sekitar 940 MB).
+  - n: 44
+    en: "d5a6b0754742"
+    id: |-
+      ## Selanjutnya
+
+      [Bab 6](06-rain-per-unit.ipynb) mempertemukan raster dan vektor: bab itu memberi
+      bobot curah hujan dari Bab 4 menurut luas sawah di bawah setiap sel dan menghitung curah hujan dasarian untuk setiap
+      unit pertanggungan.
+  - n: 45
+    en: "e000e2490c13"
+    id: |-
+      ## Referensi
+
+      - Kementerian Pertanian (2015). Sawah Jawa, irigasi dan tadah hujan (ledger L39); file yang dipakai di sini dan
+        metadatanya (ledger L154)
+      - Kementerian ATR/BPN (2024). Lahan baku sawah 2024 (ledger L38), untuk pemilihan layer
+      - EPSG:6933, WGS 84 / NSIDC EASE-Grid 2.0 Global, proyeksi luas-sama, <https://epsg.io/6933>
+      - Dokumentasi PostGIS: ST_Transform, <https://postgis.net/docs/ST_Transform.html>; ST_PointOnSurface,
+        <https://postgis.net/docs/ST_PointOnSurface.html>; ST_Centroid, <https://postgis.net/docs/ST_Centroid.html>;
+        ST_Subdivide, <https://postgis.net/docs/ST_Subdivide.html>; ST_MakeValid, <https://postgis.net/docs/ST_MakeValid.html>;
+        ST_Area, <https://postgis.net/docs/ST_Area.html>
+      - Dokumentasi PostgreSQL 18: GROUPING SETS, CUBE dan ROLLUP,
+        <https://www.postgresql.org/docs/18/queries-table-expressions.html#QUERIES-GROUPING-SETS>; COPY,
+        <https://www.postgresql.org/docs/18/sql-copy.html>

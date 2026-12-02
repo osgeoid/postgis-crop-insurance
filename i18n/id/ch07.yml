@@ -1,0 +1,385 @@
+# Bab 7, edisi Bahasa Indonesia. Build: python tools/i18n.py build 7
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch07.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 7
+source: en/07-crop-calendar.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# BPS code of Kabupaten Garut": "# kode BPS Kabupaten Garut"
+  "# crop year shown in section 3 (1 August 2019 to 31 July 2020)": "# tahun tanam yang ditampilkan di bagian 3 (1 Agustus 2019 sampai 31 Juli 2020)"
+  "# 7 = August, counting months from January = 0": "# 7 = Agustus, bulan dihitung dari Januari = 0"
+  "#| fig-alt: Dot chart of the rainy-season onset dekad in Kabupaten Garut for each crop year 1991 to 2020, with a horizontal line at the median onset; onsets spread over about three months.": "#| fig-alt: Diagram titik dasarian awal musim hujan di Kabupaten Garut untuk setiap tahun tanam 1991 sampai 2020, dengan garis mendatar pada median awal musim; awal musim tersebar dalam rentang sekitar tiga bulan."
+  "# dk + 15 = position from 1 August": "# dk + 15 = posisi sejak 1 Agustus"
+  "#| fig-alt: Two maps of Java's insured units shaded by transplanting date, the MH date on top and the MK1 date below, with units that are not insured in grey.": "#| fig-alt: Dua peta unit pertanggungan di Jawa yang diarsir menurut tanggal tanam pindah, tanggal MH di atas dan tanggal MK1 di bawah, dengan unit yang tidak diasuransikan berwarna abu-abu."
+  "#| fig-alt: Line chart of season rainfall in Kabupaten Garut for each crop year from the early 1980s to 2025, one line for MH, which is much wetter, and one for MK1.": "#| fig-alt: Diagram garis curah hujan musim di Kabupaten Garut untuk setiap tahun tanam dari awal 1980-an sampai 2025, satu garis untuk MH, yang jauh lebih basah, dan satu untuk MK1."
+  "#| fig-alt: Mean dekad rainfall 1991-2020 in Kabupaten Garut over the positions of a crop year from August, with the MH and MK1 seasons drawn as bands split into vegetative, reproductive and ripening stages.": "#| fig-alt: Rata-rata curah hujan dasarian 1991-2020 di Kabupaten Garut sepanjang posisi-posisi satu tahun tanam sejak Agustus, dengan musim MH dan MK1 digambar sebagai pita yang dibagi menjadi fase vegetatif, reproduktif, dan pemasakan."
+  "# position of the stage's first dekad": "# posisi dasarian pertama fase itu"
+  "# bars are centred on positions": "# batang dipusatkan pada posisi"
+cells:
+  - n: 0
+    en: "f2ae20827727"
+    id: |-
+      ---
+      title: "Bab 7: Kalender tanam dari curah hujan"
+      glance:
+        build: "idx.crop_stage (tiga fase pertumbuhan dalam dasarian setelah tanam pindah), idx.crop_calendar (dasarian tanam pindah MH dan MK1 setiap unit pertanggungan) dan idx.season_dekad (setiap musim dari setiap tahun tanam yang diletakkan di atas dasarian-dasarian rekaman)"
+        needs: "Bab 6"
+        time: "Kurang dari satu menit (checkpoint mencetak waktunya)"
+        level: "Menengah"
+      ---
+  - n: 1
+    en: "1080b06ad5b8"
+    id: |-
+      # Bab 7: Kalender tanam dari curah hujan
+
+      Indeks kekeringan seharusnya mengukur hujan selama tanaman berada di lahan: hujan yang turun setelah panen tidak
+      dihitung. Bab ini menentukan kapan padi tumbuh di setiap unit pertanggungan. Dari curah hujan dasarian Bab 6, bab ini
+      mencari awal musim hujan dan awal musim kemarau setiap tahun, mengambil tanggal tipikalnya selama 1991-2020, dan dari
+      situ menetapkan satu tanggal tanam pindah per unit untuk masing-masing dari dua musim yang diasuransikan, MH dan MK1
+      (Bab 1, bagian 4). Bab ini kemudian meletakkan musim-musim itu beserta fase pertumbuhannya di atas setiap tahun tanam
+      dalam rekaman, sehingga bab-bab berikutnya dapat menjumlahkan hujan pada fase mana pun dari musim mana pun dengan
+      sebuah join.
+  - n: 2
+    en: "503d2e455347"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - mendeteksi awal musim hujan atau musim kemarau dengan window function `lead()` dan `min() FILTER`;
+      - mengambil median yang selalu berupa nilai teramati dengan `percentile_disc`;
+      - menghitung posisi dalam tahun yang tidak dimulai pada 1 Januari, dan mengubahnya kembali menjadi tanggal;
+      - membentangkan kalender atas banyak tahun dengan `generate_series` dan hanya mempertahankan musim yang lengkap dengan
+        `HAVING`;
+      - menjelaskan bagian mana dari kalender tanam yang diukur dan bagian mana yang merupakan pilihan.
+  - n: 3
+    en: "3b6dcbbe258f"
+    id: |-
+      **Sebelum menjalankan** bab ini:
+
+      - selesaikan [Bab 6](06-rain-per-unit.ipynb), yang membangun curah hujan dasarian `idx.dekad_rain` yang dipakai di
+        sini, serta bab-bab sebelumnya;
+      - sediakan waktu kurang dari satu menit untuk seluruh bab. Tidak ada yang perlu diunduh. Langkah yang tabelnya sudah ada
+        dilewati pada eksekusi kedua.
+  - n: 4
+    en: "5bf14afe6287"
+    id: |-
+      ## 1. Persiapan
+
+      Sel persiapan membaca `config.yml`, mendefinisikan `connect()` dan `ENGINE` seperti di bab-bab sebelumnya, dan memeriksa
+      bahwa tabel-tabel dari Bab 3 sampai 6 yang dibaca bab ini sudah ada. `UNIT` adalah kabupaten/kota yang diamati bab ini
+      secara dekat (Garut, seperti di Bab 6) dan `CROP_YEAR` adalah tahun tanam yang dipakai untuk menunjukkan cara kerja
+      aturan awal musim (bagian 3).
+  - n: 6
+    en: "ef4a48348cfd"
+    id: |-
+      ## 2. Tahun tanam, musim, dan posisi
+
+      Padi di Jawa ditanam dalam musim-musim yang terikat pada hujan. Seri ini mengasuransikan dua di antaranya (Bab 1, bagian
+      4):
+
+      - **MH** (*musim hujan*), tanaman musim hujan, ditanam pindah setelah hujan mantap turun;
+      - **MK1** (*musim kemarau pertama*), tanaman musim kemarau pertama, ditanam pindah setelah panen MH dan tumbuh memasuki
+        bulan-bulan kering.
+
+      *Tanam pindah* adalah hari ketika bibit, yang dibesarkan selama beberapa minggu di *persemaian*, dipindahkan ke sawah.
+      Kalender tanam yang diterbitkan untuk Jawa hanya tersedia pada grid 0,5 derajat (sekitar 55 km), dengan satu tanggal per
+      sel grid (ledger L54); seri ini membutuhkan satu tanggal per kabupaten/kota dan menurunkannya dari curah hujan itu
+      sendiri.
+
+      Dua musim yang melintasi Tahun Baru tidak cocok dengan tahun kalender, sehingga seri ini menghitung **tahun tanam** dari
+      1 Agustus sampai 31 Juli, dinamai menurut tahun awalnya: tahun tanam 2019 berlangsung dari 1 Agustus 2019 sampai 31
+      Juli 2020, dengan MH-nya ditanam pindah pada akhir 2019 di sebagian besar unit (pada Januari 2020 di beberapa unit) dan
+      MK1-nya pada 2020.
+
+      Di dalam satu tahun tanam, sebuah dasarian dikenali melalui **posisi** `k`-nya, jumlah dasarian sejak 1 Agustus:
+      `k = 0` adalah 1-10 Agustus, `k = 3` adalah 1-10 September, `k = 15` adalah 1-10 Januari tahun kalender berikutnya.
+      Posisi di atas 35 masuk ke tahun tanam berikutnya. Dua fungsi bantu kecil di Python mengubah posisi menjadi label yang
+      mudah dibaca dan menjadi tanggal, sehingga keluaran dapat menampilkan "1 Nov" alih-alih 9.
+  - n: 8
+    en: "bdd8c4151c6f"
+    id: |-
+      Di SQL konversi yang sama berupa ekspresi pendek, yang dipakai dalam kueri-kueri di bawah:
+
+      - tahun tanam dari sebuah `dekad_start` d: `extract(year FROM d)`, dikurangi 1 jika `extract(month FROM d)` sebelum 8
+        (Agustus);
+      - posisi d dalam tahun tanam y: `(extract(year FROM d) - y) * 36 + (extract(month FROM d) - 8) * 3 +
+        (extract(day FROM d) - 1) / 10`, dengan suku terakhir bernilai 0, 1, atau 2 untuk dasarian yang dimulai pada tanggal
+        1, 11, atau 21. `extract` mengembalikan `numeric`, sehingga setiap bagian di-cast ke `int` lebih dulu dan pembagian
+        dengan 10 membuang sisanya.
+
+      ### Fase-fase tanaman
+
+      Tanaman padi melewati tiga fase. Untuk varietas tropis 120 hari, Yoshida (1981) memberikan sekitar 60 hari pada fase
+      vegetatif, 30 pada fase reproduktif, dan 30 pada fase pemasakan, dan sebagian besar perbedaan antara varietas berumur
+      pendek dan panjang terletak pada fase vegetatif (ledger L56). Seri ini memberi tanaman 10 dasarian di lahan setelah tanam
+      pindah: 3 reproduktif dan 3 pemasakan, seperti pada Yoshida, dan 4 vegetatif. Fase vegetatif Yoshida lebih panjang
+      karena seri ini menghitung waktu di persemaian sebagai bagian darinya dan mengeluarkannya dari musim di lahan; lamanya
+      persemaian adalah pilihan seri ini (2 dasarian, bagian 5), bukan nilai yang diukur. Tabelnya kecil, sehingga ditulis
+      secara manual.
+  - n: 10
+    en: "b9b66febb06b"
+    id: |-
+      ## 3. Kapan musim hujan dimulai?
+
+      Badan meteorologi Indonesia, BMKG, mendefinisikan awal musim hujan sebagai yang pertama dari tiga *dasarian* berturut-turut
+      dengan curah hujan masing-masing setidaknya 50 mm, dan awal musim kemarau sebagai kebalikannya (ledger L55), yang dibaca
+      seri ini sebagai yang pertama dari tiga dasarian berturut-turut dengan curah hujan masing-masing kurang dari 50 mm. BMKG
+      menerapkan aturan ini pada hujan di zona musimnya sendiri; seri ini menerapkannya pada hujan berbobot sawah di setiap
+      unit pertanggungan, untuk seluruh sawah bersama-sama (regime `all` dari Bab 6). Indeks pada bab-bab berikutnya juga
+      memakai `all`: untuk indeks itu, ketiga regime mengurutkan musim-musim hampir sama (ledger L62).
+
+      Aturan ini membutuhkan, untuk setiap dasarian, hujan pada dua dasarian berikutnya. Window function `lead(mm, n) OVER w`
+      mengembalikan nilai `n` baris lebih jauh dalam urutan yang ditetapkan window `w`, sehingga satu baris dapat melihat dua
+      penerusnya. Kueri ini menunjukkan cara kerja aturan untuk `UNIT` pada bulan-bulan musim hujan `CROP_YEAR`.
+      `WINDOW w AS (ORDER BY dekad_start)` menamai window itu sekali untuk kedua panggilan `lead`; `coalesce(..., false)`
+      mengubah uji menjadi `false` di tempat penerusnya tidak ada di ujung rekaman.
+  - n: 12
+    en: "2c18607dce3f"
+    id: |-
+      **Periksa sebelum lanjut.** Awal musim adalah baris pertama tempat `starts_wet_run` bernilai true. Perhatikan urutan
+      kerja dalam kueri: CTE `r` menghitung `lead` atas seluruh rekaman unit itu dan baru kemudian kueri luar mempertahankan September sampai Desember. Window function hanya melihat baris yang sampai kepadanya, sehingga menyaring lebih dulu akan
+      membuat dasarian-dasarian terakhir Desember tanpa penerus (`NULL`) dan aturan itu tidak dapat diuji di sana.
+
+      Satu awal musim per tahun belum menjadi kalender. Kueri berikutnya mencari awal musim setiap tahun tanam 1991-2020 untuk
+      `UNIT`. `min(...) FILTER (WHERE ...)` mengambil posisi paling awal di antara dasarian yang memenuhi aturan, dengan
+      mencari dari 1 September sampai akhir Februari (jendela pencarian seri ini); tahun tanam tanpa dasarian semacam itu
+      mendapat `NULL`.
+  - n: 14
+    en: "1a935ecd5ca9"
+    id: |-
+      **Periksa sebelum lanjut.** Awal musim bergeser beberapa minggu dari satu tahun ke tahun berikutnya. Sebuah kontrak
+      dapat mengikuti awal musim setiap tahun, tetapi tanggal fase-fase yang diasuransikan baru akan diketahui setelah musim
+      dimulai. Diuji pada jendela kekeringan MK1 terhadap kerusakan yang dilaporkan pada 2016-2025, jendela yang diukur dari
+      awal musim setiap tahun tidak mengurutkan kerusakan lebih baik daripada jendela yang diukur dari median awal musim (AUC
+      gabungan 0,686 dibandingkan 0,706, ledger L52). AUC adalah peluang bahwa unit-tahun yang mengalami kerusakan mendapat
+      jendela yang lebih kering daripada unit-tahun yang tidak; 0,5 tidak lebih baik daripada lempar koin, dan Bab 11
+      memakainya secara lengkap. Karena itu seri ini menetapkan satu tanggal per unit: median awal musim selama 30 tahun
+      tanam 1991-2020, periode acuan yang dipakai indeks di Bab 8.
+
+      Awal musim pada 1 September, dasarian pertama yang dicari, berarti hujan mungkin sudah mantap sebelum pencarian dimulai:
+      di seluruh unit pertanggungan hal itu terjadi pada 121 dari 2.970 unit-tahun, 99 di antaranya dengan dasarian 21
+      Agustus yang sudah basah (ledger L163). Tahun-tahun semacam itu menarik median sebuah unit menjadi lebih awal. Mencari
+      mulai 1 Agustus mengubah awal musim pada 6% unit-tahun (ledger L50); seri ini tetap memakai 1 September.
+
+      ### Median yang merupakan dasarian nyata
+
+      Median berasal dari *ordered-set aggregate*, agregat yang membutuhkan masukannya dalam urutan, ditulis dengan `WITHIN
+      GROUP (ORDER BY ...)`. `percentile_cont(0.5)` melakukan interpolasi di antara dua nilai tengah bila jumlahnya genap;
+      `percentile_disc(0.5)` mengembalikan nilai yang ada di dalam data, yang lebih kecil dari dua nilai tengah, sehingga
+      median awal musim selalu berupa dasarian yang nyata. Ordered-set aggregate mengabaikan nilai `NULL`. Sel ini menjalankan
+      keduanya pada awal-awal musim `UNIT` (kueri di atas, dipakai sebagai subkueri).
+  - n: 16
+    en: "38f0612d0b42"
+    id: |-
+      Di sini teks kueri `ONSET_YEARS` ditempelkan ke kueri lain sebagai subkueri dengan f-string. Itu aman karena teks itu
+      adalah string tetap yang ditulis di notebook ini; nilai yang berasal dari luar selalu diteruskan sebagai parameter
+      (`%(u)s`), tidak pernah ditempelkan.
+
+      ## 4. Kapan musim kemarau dimulai?
+
+      Tanaman MK1 ditanam menjelang akhir musim hujan dan tumbuh memasuki bulan-bulan kering, sehingga tanggalnya berasal dari
+      ujung lain musim hujan: awal musim kemarau, yang pertama dari tiga dasarian berturut-turut dengan curah hujan
+      masing-masing kurang dari 50 mm. Awal musim ini dicari pada setiap tahun kalender dari 1 Maret sampai 21 November,
+      jendela pencarian seri ini: musim kemarau dimulai dan berakhir dalam satu tahun kalender, sehingga di sini tahun
+      kalender yang mengelompokkan dasarian, bukan tahun tanam. Dalam satu tahun kalender indeks dasarian
+      `dk = (month - 1) * 3 + (day - 1) / 10` berjalan dari 0 (1 Januari) sampai 35, sehingga pencarian berjalan atas `dk` 6
+      sampai 32. Sel ini menampilkan awal musim kemarau `UNIT` untuk tahun-tahun terakhir periode acuan.
+  - n: 18
+    en: "b57714fbc824"
+    id: |-
+      **Periksa sebelum lanjut.** Awal musim kemarau seharusnya jatuh di sekitar pertengahan tahun. Tahun tanpa awal musim
+      (`NaN`) tidak memiliki tiga dasarian berturut-turut di bawah 50 mm antara Maret dan November: musim kemarau yang tidak
+      pernah menjadi kering menurut aturan ini. Median mengabaikan tahun-tahun semacam itu, dan karena itulah musim kemarau
+      yang paling basah, median awal musim kemarau unit itu menjadi sedikit lebih awal daripada jika tahun-tahun itu dihitung.
+
+      `dk + 15` mengubah dasarian dalam tahun kalender menjadi posisi sejak 1 Agustus sebelumnya, karena 1 Januari adalah
+      posisi 15. Dengan itu kedua awal musim berada pada satu skala: MK1 tahun tanam 2019 ditanam pada 2020, pada posisi
+      setelah MH tahun tanam yang sama.
+
+      ## 5. Kalender setiap unit
+
+      Aturan untuk kedua tanggal tanam pindah menggabungkan awal musim yang diukur dengan pilihan-pilihan seri ini:
+
+      - **MH**: median awal musim hujan unit itu ditambah 2 dasarian, dianggap sebagai waktu dari penyemaian persemaian pada
+        awal musim sampai tanam pindah;
+      - **MK1**: median awal musim kemarau unit itu dikurangi 2 dasarian, agar tanaman sudah mapan pada hujan terakhir musim
+        hujan; tetapi paling awal pada tanam pindah MH + 11 dasarian, yang menyisakan setidaknya satu dasarian bebas antara
+        akhir musim MH yang lamanya 10 dasarian dan MK1.
+
+      Selisih 2 dasarian dan satu dasarian bebas itu adalah pilihan ilustratif, bukan lama persemaian yang diukur atau tanggal
+      yang dipakai petani.
+
+      Aturan MK1 juga memiliki riwayat yang perlu diketahui pembaca. Aturan ini dipilih setelah melihat kapan kerusakan akibat
+      kekeringan dilaporkan: terhadap kerusakan kekeringan 2016-2025, jendela yang diukur dari awal musim kemarau mengurutkan
+      kerusakan lebih baik daripada tiga tanggal lain bila semua tahun digabung, tetapi tidak lebih baik di dalam satu tahun,
+      tempat keempatnya mendapat skor sekitar 0,5, tingkat peluang acak (ledger L52). Keunggulannya karena itu adalah
+      hipotesis, bukan hasil uji, dan Bab 11, yang memakai laporan kerusakan yang sama, juga tidak dapat memastikannya.
+
+      Pembangunannya menjalankan kueri awal musim dari bagian 3 dan 4 untuk semua unit pertanggungan sekaligus
+      (`PARTITION BY kabupaten_code` memulai ulang `lead` untuk setiap unit), mengambil mediannya, dan menerapkan kedua aturan.
+      `greatest()` menerapkan syarat "paling awal", dan `clamped` mencatat di mana syarat itu menggeser tanggal MK1. Hasilnya
+      memiliki satu baris per unit dan musim; tabel ini dibangun dalam sekitar satu detik.
+  - n: 20
+    en: "f5f047d30f86"
+    id: |-
+      **Periksa sebelum lanjut.** Setiap unit pertanggungan seharusnya memiliki satu baris MH dan satu baris MK1. Sebagai
+      pemeriksaan luar yang kasar, kalender grid yang diterbitkan untuk Jawa (ledger L54) menanam musim utamanya dari 25
+      Oktober sampai 10 Desember dan musim keduanya sekitar 10 Mei: bandingkan dengan tanggal median yang dicetak di atas.
+      Dalam tabel untuk `UNIT`, `onset_k` adalah awal musim hujan pada baris MH dan awal musim kemarau pada baris MK1. Jumlah
+      tahun yang memiliki awal musim (`onset_years`) menunjukkan seberapa kokoh setiap median bertumpu pada data; seri ini
+      tidak menetapkan batas minimum, jadi bacalah unit dengan sedikit tahun secara hati-hati. Unit yang di-clamp adalah unit
+      yang musim kemaraunya dimulai begitu awal sehingga tanggal MK1 akan terlalu dekat dengan panen MH.
+
+      Jarak antara kedua musim juga layak dilihat. Dasarian dari akhir musim MH (tanam pindah + 10) sampai tanam pindah MK1
+      adalah dasarian bebas, demikian pula dasarian dari akhir MK1 sampai MH berikutnya, 36 posisi kemudian; dasarian bebas
+      setelah MK1 adalah tempat bagi tanaman musim kemarau kedua (MK2), yang tidak diasuransikan seri ini.
+  - n: 22
+    en: "85bbd1b4bfa8"
+    id: |-
+      Unit dengan banyak dasarian bebas setelah musim MH dapat menyisipkan tanaman lain di antaranya, atau menanam MK1 lebih
+      awal daripada yang dinyatakan aturan musim kemarau; kalender ini tidak memodelkan keduanya. Inilah keterbatasan satu
+      aturan untuk seluruh Jawa, dan alasan untuk membaca tanggal MK1 unit semacam itu secara hati-hati.
+
+      Peta-peta ini menunjukkan bagaimana kedua tanggal bervariasi di Jawa, MH di atas dan MK1 di bawah. Batas wilayah
+      disederhanakan untuk digambar seperti di Bab 3, dalam CTE atas `ref.kabupaten` saja sebelum join:
+      `ST_CoverageSimplify` membutuhkan setiap poligon sekali, dan join memberi setiap unit pertanggungan dua baris.
+      `ST_SetSRID(..., 4326)` mengembalikan sistem koordinat, yang dikembalikan `ST_CoverageSimplify` sebagai 0 pada versi
+      PostGIS ini (ledger L163). Sel ini juga mencetak tanggal median per provinsi (dua digit pertama kode BPS).
+  - n: 24
+    en: "0c9d618dc006"
+    id: |-
+      **Periksa sebelum lanjut.** Median per provinsi merangkum peta-peta itu: bandingkan provinsi di barat dengan yang di
+      timur, untuk setiap musim. Unit yang bertetangga sebagian besar seharusnya memiliki tanggal yang mirip; unit yang
+      menonjol dari semua tetangganya layak diperiksa awal-awal musimnya.
+
+      ## 6. Meletakkan musim di atas rekaman
+
+      Kalender memberi posisi; indeks membutuhkan tanggal. `idx.season_dekad` mendaftar, untuk setiap unit, musim, dan tahun
+      tanam, kesepuluh dasarian musim itu beserta fase dan `dekad_start`-nya, sehingga join ke `idx.dekad_rain` pada unit dan
+      tanggal memberi hujan setiap dasarian dari setiap musim.
+
+      - `generate_series(1980, last)` menghasilkan tahun-tahun tanam dan `generate_series(1, 10)` dasarian-dasarian sebuah
+        musim; cross join keduanya dengan kalender membentuk setiap kombinasi, dan join ke `idx.crop_stage` memberi nama
+        fasenya. `last` adalah tahun dasarian terakhir di `idx.chirps_dekad`, sehingga tabel ini bertambah ketika rekaman
+        diperpanjang.
+      - Posisi `k = transplant_k + n - 1` menjadi tanggal: `make_interval(months => k / 3)` yang ditambahkan ke 1 Agustus
+        tahun tanam memberi sebuah timestamp, yang diubah kembali menjadi tanggal oleh `::date`, dan `mod(k, 3) * 10` hari
+        menggesernya ke tanggal 11 atau 21.
+      - Tahun tanam dimulai pada 1980 karena MK1 tahun tanam 1980 ditanam pada 1981, di dalam rekaman.
+      - Perbandingan baris `(a, b, c) IN (SELECT ...)` hanya mempertahankan unit-musim-tahun yang termasuk di antara yang kesepuluh
+        dasariannya semuanya ada di `idx.chirps_dekad` (`HAVING count(*) = 10`): musim yang dimulai sebelum rekaman atau
+        berakhir setelahnya akan tidak lengkap.
+
+      MK1 berlangsung melewati 31 Juli di sebagian unit, sehingga sebuah dasarian pada Agustus dapat menjadi milik MK1 tahun
+      tanam sebelumnya: bab-bab berikutnya mengambil `crop_year` dari tabel ini dan tidak pernah menurunkannya lagi dari
+      `dekad_start`.
+  - n: 26
+    en: "683d53b13704"
+    id: |-
+      **Periksa sebelum lanjut.** Pada contoh itu, kesepuluh dasarian setiap musim seharusnya berurutan tanpa celah, dengan
+      tanggal 1, 11, dan 21, dan fasenya seharusnya berganti setelah dasarian 4 dan 7; dasarian pertama setiap musim
+      seharusnya sama dengan tanggal dari fungsi bantu Python. Periksa juga tahun tanam pertama dan terakhir serta jumlahnya:
+
+      - tahun tanam 1980 hanya muncul di tempat musimnya seluruhnya berada setelah 1 Januari 1981, awal rekaman: untuk MK1 di
+        setiap unit, untuk MH hanya di beberapa unit yang ditanam pindah pada Januari (`units_1980`);
+      - tahun tanam 2025 adalah tahun lengkap terakhir untuk kedua musim; musim-musim tahun tanam 2026 berada setelah akhir
+        rekaman (September 2026, Bab 4), sehingga `HAVING` membuangnya;
+      - Bab 8 memakai tahun tanam 1981-2025, yang dimiliki setiap unit untuk kedua musim.
+
+      ## 7. Hujan menurut musim dan fase
+
+      Dengan `idx.season_dekad`, hujan pada musim atau fase mana pun cukup berupa join dan `GROUP BY`. Kueri ini menjumlahkan
+      hujan dasarian `UNIT` per musim dan tahun tanam; gambarnya menampilkan kedua musim sepanjang rekaman, dan tabelnya
+      menggambarkan total musim 1991-2020.
+  - n: 28
+    en: "150a71f51f8f"
+    id: |-
+      **Periksa sebelum lanjut.** Bandingkan kedua baris tabel: MH mendapat hujan jauh lebih banyak daripada MK1 di unit ini,
+      dan MK1 jauh lebih bervariasi relatif terhadap rata-ratanya (bandingkan `std` dengan `mean`, dan `min` dengan `max`).
+      Sebaran musim-musim MK1 inilah yang diurutkan oleh indeks kekeringan.
+
+      Gambar terakhir menampilkan curah hujan unit itu sepanjang satu tahun tanam dengan kedua musim dan fase-fasenya di
+      atasnya: rata-rata hujan setiap posisi selama tahun tanam 1991-2020, diulang setelah 36 posisi agar MK1 yang
+      berlangsung melewati 31 Juli tetap utuh. Dalam kueri ini, `mod(month + 4, 12)` menghitung bulan sejak Agustus (Agustus
+      memberi 0, Januari 5).
+  - n: 30
+    en: "a1c5992eceb8"
+    id: |-
+      **Periksa sebelum lanjut.** MH seharusnya berada di bulan-bulan basah. MK1 seharusnya dimulai menjelang akhir musim
+      hujan, dengan fase reproduktif dan pemasakannya di atas batang-batang yang berada di bawah garis putus-putus 50 mm,
+      ambang aturan awal musim. Itulah bulan-bulan kerusakan kekeringan yang dilaporkan: di 99 unit pertanggungan, 88,5% luas
+      padi yang dilaporkan terkena kekeringan (*terkena*) pada 2016-2025 jatuh pada April sampai September (ledger L49), yaitu
+      bulan-bulan pertumbuhan MK1 ditambah satu bulan, untuk berjaga-jaga bila kerusakan dilaporkan terlambat. Bab berikutnya
+      mengubah hujan setiap fase menjadi indeks kekeringan dengan membandingkannya dengan hujan normal fase itu selama
+      1991-2020.
+  - n: 31
+    en: "5cbe90a9a124"
+    id: |-
+      ## Checkpoint
+
+      Sel di bawah memeriksa, dalam sesi baru, apa yang diandalkan Bab 8:
+
+      - tanggal MH dan MK1 dengan awal musim untuk setiap unit pertanggungan, MK1 setidaknya satu dasarian setelah akhir musim
+        MH, dan MH berikutnya setelah akhir MK1;
+      - tepat satu fase untuk setiap dasarian 1 sampai 10;
+      - di `idx.season_dekad`, sepuluh dasarian untuk setiap unit, musim, dan tahun tanam yang dimuatnya, satu per dasarian
+        dan membentang 9 langkah dasarian (87 sampai 93 hari, karena dasarian lamanya 8 sampai 11 hari), masing-masing
+        merupakan dasarian dari `idx.dekad_rain`;
+      - setiap unit dan musim lengkap dari 1981 sampai tahun tanam terakhir yang sama.
+
+      Sel ini hanya bergantung pada sel persiapan.
+  - n: 33
+    en: "72c21a86c5a9"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `... is missing: run Chapters 3 to 6 first` | bab sebelumnya belum dijalankan | jalankan bab itu lebih dulu |
+      | `UNIT ... is not an insured unit` | pengaturan di sel persiapan berubah | pakai kode dari `idx.insured_unit` |
+      | bagian 3 tidak menampilkan awal musim untuk `CROP_YEAR` | tahun itu tidak memiliki tiga dasarian basah dari September sampai Desember di unit ini | demo itu hanya menampilkan September sampai Desember; pencarian per tahun di sel berikutnya berjalan sampai akhir Februari |
+      | `idx.crop_calendar already exists`, padahal `idx.dekad_rain` sudah berubah | sel-sel ini tidak pernah menghapus tabel yang dipakai bab berikutnya | hapus tabel-tabel bab ini dan bab berikutnya, mulai dari yang terakhir, dalam satu pernyataan (`DROP TABLE idx.season_dekad, idx.crop_calendar, ...`), lalu jalankan bagian 5 dan 6 lagi |
+      | `cannot drop table ... because other objects depend on it` | tabel dari bab berikutnya merujuknya dengan foreign key | hapus tabel-tabel berikutnya lebih dulu, seperti di atas. Jangan menambahkan `CASCADE`: pada tabel yang dirujuk, `CASCADE` hanya menghapus foreign key dan membiarkan tabel berikutnya tetap ada, kini tidak lagi mutakhir |
+  - n: 34
+    en: "689358b6011c"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki:
+
+      - `idx.crop_stage`: tiga fase pertumbuhan dalam dasarian setelah tanam pindah (4, 3, dan 3);
+      - `idx.crop_calendar`: satu posisi tanam pindah MH dan satu MK1 per unit pertanggungan, dari median awal musim hujan dan
+        awal musim kemarau 1991-2020 dan selisih yang dipilih seri ini;
+      - `idx.season_dekad`: setiap musim lengkap dari setiap unit yang diletakkan di atas dasarian-dasarian rekaman, beserta
+        fasenya.
+
+      Dalam prosesnya Anda memakai window function untuk melihat ke depan dalam sebuah deret, median yang mengembalikan nilai
+      teramati, tahun tanam yang dihitung dari Agustus, dan `generate_series` untuk membentangkan aturan atas banyak tahun.
+      Kalender ini sengaja dibuat tetap antartahun: pada tahun ketika hujan datang lebih awal atau terlambat, fase-fase yang
+      diasuransikan tidak ikut bergeser.
+  - n: 35
+    en: "2e8ecd7dccd3"
+    id: |-
+      ## Selanjutnya
+
+      [Bab 8](08-drought-index.ipynb) membangun indeks kekeringan: untuk setiap unit,
+      musim, tahun tanam, dan fase, hujan di bawah normal fase itu selama 1991-2020, diurutkan terhadap tahun-tahun acuan.
+  - n: 36
+    en: "9c831e4dc435"
+    id: |-
+      ## Referensi
+
+      - Giarno, Dupe, Z. L. dan Mustofa, M. A. (2012). Kajian awal musim hujan dan awal musim kemarau di Indonesia.
+        Jurnal Meteorologi dan Geofisika 13(1), doi:10.31172/jmg.v13i1.113,
+        <https://jmg.bmkg.go.id/jmg/index.php/jmg/article/view/113> (ledger L55)
+      - Yoshida, S. (1981). Fundamentals of Rice Crop Science. IRRI, <http://books.irri.org/9711040522_content.pdf>
+        (ledger L56)
+      - Kalender tanam GGCMI fase 3, dari RiceAtlas, <https://zenodo.org/records/5062513> (ledger L54)
+      - Uji tanggal MK1 terhadap kerusakan yang dilaporkan: ledger L52; awal musim di tepi jendela pencarian: ledger L50,
+        ledger L163
+      - Dokumentasi PostgreSQL 18: window function, <https://www.postgresql.org/docs/18/functions-window.html> dan
+        tutorialnya, <https://www.postgresql.org/docs/18/tutorial-window.html>; ordered-set aggregate
+        (`percentile_disc`), <https://www.postgresql.org/docs/18/functions-aggregate.html>; `generate_series`,
+        <https://www.postgresql.org/docs/18/functions-srf.html>; `make_interval`,
+        <https://www.postgresql.org/docs/18/functions-datetime.html>; `DROP TABLE` dan `CASCADE`,
+        <https://www.postgresql.org/docs/18/sql-droptable.html>
+      - Dokumentasi PostGIS: ST_CoverageSimplify, <https://postgis.net/docs/ST_CoverageSimplify.html>

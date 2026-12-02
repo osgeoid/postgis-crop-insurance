@@ -1,0 +1,378 @@
+# Bab 12, edisi Bahasa Indonesia. Build: python tools/i18n.py build 12
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch12.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 12
+source: en/12-web-map.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# what the map opens with": "# tampilan awal peta"
+  "# local web server, 127.0.0.1 only": "# server web lokal, hanya 127.0.0.1"
+  "# the zoom-6 tile over central Java, used below": "# tile zoom 6 di atas Jawa bagian tengah, dipakai di bawah"
+  "# read after the block above has committed the functions": "# dibaca setelah blok di atas meng-commit fungsi-fungsinya"
+  "# database or file errors: report, do not drop the connection": "# galat basis data atau file: laporkan, jangan putuskan koneksi"
+  "# keep the notebook quiet": "# jaga notebook tetap senyap"
+  "# On Windows, address reuse lets a second server bind a port another reusing server holds (ledger L173); on Linux": "# Di Windows, address reuse membuat server kedua dapat memakai port yang dipegang server lain (ledger L173); di Linux"
+  "# and macOS it is needed to restart on the same port soon after a stop, so it stays on there.": "# dan macOS fitur ini dibutuhkan untuk memulai ulang pada port yang sama segera setelah berhenti, jadi tetap aktif di sana."
+  "# running this cell again must not lose track of a running server": "# menjalankan sel ini lagi tidak boleh kehilangan jejak server yang sedang berjalan"
+  "# never send 127.0.0.1 through a proxy": "# jangan pernah mengirim 127.0.0.1 melalui proxy"
+  "# integer": "# bilangan bulat"
+  "# bytes: a string, a sub-message or packed integers": "# byte: string, sub-pesan, atau bilangan bulat terkemas"
+  "# 8 bytes (double)": "# 8 byte (double)"
+  "# 4 bytes (float)": "# 4 byte (float)"
+  "# field 3 of a tile: a layer": "# field 3 sebuah tile: layer"
+  "# field 2 of a layer: a feature": "# field 2 sebuah layer: fitur"
+  "# field 4 of a feature: its geometry": "# field 4 sebuah fitur: geometrinya"
+  "# int64, stored in two's complement": "# int64, disimpan dalam komplemen dua"
+  "# close the ring": "# tutup cincin"
+  "#| fig-alt: Map of Java's kabupaten and kota drawn only from the vector tiles sent by the local server, coloured by the payout share of the MK1 contract in crop year 2018, from none to full, with the units that are not insured in grey.": "#| fig-alt: Peta kabupaten dan kota di Jawa yang digambar hanya dari vector tile yang dikirim server lokal, diwarnai menurut proporsi pembayaran kontrak MK1 pada tahun tanam 2018, dari nol sampai penuh, dengan unit yang tidak diasuransikan berwarna abu-abu."
+  "# tile coordinates to one pixel grid for all tiles": "# koordinat tile ke satu grid piksel untuk semua tile"
+  "# insured, but no payout record": "# diasuransikan, tetapi tanpa catatan pembayaran"
+  "# tile rows count downward": "# baris tile dihitung ke bawah"
+cells:
+  - n: 0
+    en: "125a7cd8ef47"
+    id: |-
+      ---
+      title: "Bab 12: Menyajikan pembayaran sebagai peta web"
+      glance:
+        build: "fungsi out.payout_tile_features dan out.payout_tile (vector tile pembayaran langsung dari basis data), server tile lokal kecil, dan peta web MapLibre di data_dir/webmap"
+        needs: "Bab 9; peramban web dengan akses internet untuk membuka peta langsungnya"
+        time: "Kurang dari satu menit (checkpoint mencetak waktunya)"
+        level: "Menengah"
+      ---
+  - n: 1
+    en: "0992a1ba6f27"
+    id: |-
+      # Bab 12: Menyajikan pembayaran sebagai peta web
+
+      Langkah terakhir seri ini membawa hasil keluar dari notebook. Peta web dapat menampilkan pembayaran setiap unit
+      pertanggungan untuk musim dan tahun tanam mana pun, dan dapat melakukannya langsung dari basis data: PostGIS memotong
+      peta menjadi **vector tile**, paket kecil berisi geometri dan atribut untuk satu persegi peta pada satu tingkat zoom,
+      dalam format Mapbox Vector Tile (MVT), dan sebuah server web menyerahkannya ke peta di peramban. Tidak ada yang diekspor
+      di antaranya, sehingga peta menampilkan isi tabel pada saat peta itu digambar. Bab ini menulis fungsi tile dalam SQL,
+      menyajikannya dengan beberapa baris Python, menunjukkan di dalam notebook apa yang dikirim server, dan menggambar peta
+      langsungnya dengan MapLibre GL JS, pustaka peta untuk peramban. Pembayaran tetap bersifat ilustratif.
+  - n: 2
+    en: "59866ea9f9bf"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - menjelaskan tile peta web: Web Mercator (EPSG:3857) dan penomoran z/x/y;
+      - memotong vector tile dalam SQL dengan `ST_TileEnvelope`, `ST_AsMVTGeom`, dan `ST_AsMVT`;
+      - menulis fungsi tile dengan signature yang dicari server tile pg_tileserv, dan memeriksa isi sebuah tile tanpa
+        mendekodenya;
+      - menyajikan tile dari pustaka standar Python dan menggambarnya pada peta MapLibre;
+      - menjelaskan apa yang dapat dan tidak dapat ditampilkan situs web statis yang diterbitkan tentang sebuah basis data.
+  - n: 3
+    en: "dac0e3d2731e"
+    id: |-
+      **Sebelum menjalankan** bab ini:
+
+      - selesaikan [Bab 9](09-contract.ipynb), yang membangun `out.payout` dan `idx.contract`, serta bab-bab sebelumnya;
+      - untuk melihat peta langsungnya, siapkan peramban web dengan akses internet: halaman peta memuat MapLibre dari CDN,
+        server publik yang menyediakan pustaka web;
+      - sediakan waktu kurang dari satu menit. Notebook ini tidak mengunduh apa pun. Fungsi-fungsinya diganti pada setiap
+        eksekusi, dan server dimulai dan dihentikan di dalam sel-sel yang memakainya.
+  - n: 4
+    en: "7b7d52d9b709"
+    id: |-
+      ## 1. Persiapan
+
+      Sel persiapan membaca `config.yml`, mendefinisikan `connect()` dan `ENGINE` seperti di bab-bab sebelumnya, dan memeriksa
+      tabel-tabel dari bab-bab sebelumnya. Pengaturannya:
+
+      - `SEASON` dan `YEAR`, musim dan tahun tanam yang ditampilkan saat peta dibuka: MK1 tahun tanam 2018, yang tumbuh pada
+        musim kemarau 2019, salah satu tahun tanam ketika banyak unit membayar (Bab 9, bagian 5);
+      - `PORT`, port server web lokal: angka yang mengarahkan permintaan di komputer ini ke satu program. 8799 jarang dipakai
+        program lain; server berjalan di `127.0.0.1`, hanya komputer ini;
+      - `WEBMAP`, folder di `data_dir` tempat halaman peta ditulis.
+
+      Sel ini juga membaca rentang tahun tanam di `out.payout`, yang diterima server.
+  - n: 6
+    en: "8a8711a152db"
+    id: |-
+      ## 2. Tile: persegi-persegi peta pada setiap tingkat zoom
+
+      Peta web digambar dari **tile**. Tile memakai proyeksi **Web Mercator** (EPSG:3857), yang mengubah dunia, sampai sekitar
+      85 derajat lintang utara dan selatan, menjadi persegi yang dapat dipotong menjadi bagian-bagian yang sama; luas membesar
+      ke arah kutub, tetapi hampir setiap peta web memakainya. Pada tingkat zoom z persegi itu adalah grid berisi 2^z kali 2^z
+      tile, diberi nomor menurut kolom x dari barat dan baris y dari utara; setiap tingkat zoom menggandakan grid ke kedua arah.
+      Peta di peramban hanya meminta tile yang ditampilkannya, pada zoom yang ditampilkannya, sehingga peta seluruh Jawa
+      membutuhkan beberapa tile pada zoom rendah dan tampilan dekat satu kabupaten membutuhkan beberapa tile pada zoom tinggi.
+
+      `ST_TileEnvelope(z, x, y)` mengembalikan persegi sebuah tile sebagai poligon dalam EPSG:3857. Fungsi Python di bawah
+      memberi tile yang memuat suatu bujur dan lintang, dengan rumus skema tile OpenStreetMap (lihat referensi); sel ini
+      mendaftar berapa banyak tile yang menutupi kotak pembatas Jawa pada beberapa tingkat zoom.
+  - n: 8
+    en: "c184b863f8f3"
+    id: |-
+      **Periksa sebelum lanjut.** Kotak pembatas itu menjangkau di luar pulau utama Jawa, sampai ke pulau-pulau kecilnya di
+      Laut Jawa dan di timur Madura. Pada zoom rendah Jawa muat dalam beberapa tile; setelah tile jauh lebih kecil daripada
+      Jawa, jumlahnya bertambah hampir empat kali lipat pada setiap tingkat zoom (dari zoom 8 sampai 10 di sini). Envelope-nya
+      seharusnya dalam meter (SRID 3857), bukan derajat.
+
+      ## 3. Satu tile, secara manual
+
+      Vector tile menyimpan geometri dalam koordinat tile itu sendiri, secara bawaan grid berukuran 4.096 kali 4.096 satuan
+      (**extent** tile, jangan dikacaukan dengan `ST_Extent` di atas), ditambah atribut setiap fitur. Tiga fungsi membuatnya:
+
+      - `ST_Transform(geometry, 3857)` memindahkan batas wilayah dari bujur dan lintang ke Web Mercator;
+      - `ST_AsMVTGeom(geom, envelope, 4096, 64, true)` mengubah geometri ke koordinat tile dan memotongnya (`true`) sebatas
+        tile ditambah buffer 64 satuan, sehingga garis batas tidak menampakkan sambungan di tepi tile;
+      - `ST_AsMVT(rows, 'units')` mengemas semua baris ke dalam satu tile, sebagai layer bernama `units`, dan mengembalikannya
+        sebagai `bytea`, tipe PostgreSQL untuk byte mentah.
+
+      Baris-baris dipilih dengan `k.geometry && envelope`, envelope tile yang dipindahkan kembali ke bujur dan lintang dan
+      dilebarkan dengan buffer yang sama, `margin => 64.0 / 4096` (argumen yang diteruskan berdasarkan nama). Uji ini
+      membandingkan kotak pembatas, yang dapat dijawab indeks GiST untuk tabel besar; dengan 119 batas wilayah PostgreSQL
+      mungkin juga cukup membaca semuanya.
+
+      Batas wilayah lebih dulu disederhanakan dengan `ST_Simplify`, sampai sekitar satu satuan grid tile pada zoom itu, lebih
+      halus daripada yang ditampilkan layar: lebar persegi Web Mercator, 40.075.016,69 m (2 pi kali jari-jari 6.378.137 m bola
+      yang dipakai EPSG:3857), dibagi 2^z dan 4.096. Argumen ketiga `ST_Simplify`, `true`, mempertahankan unit-unit kecil
+      yang jika tidak akan dihapus oleh penyederhanaan. Sel ini membangun tile untuk Jawa bagian tengah dengan dan tanpa
+      penyederhanaan, masing-masing dua kali, dan menyimpan hasil yang kedua, sehingga keduanya berjalan dengan data yang sudah
+      ada di memori.
+  - n: 10
+    en: "af8dd76d6620"
+    id: |-
+      **Periksa sebelum lanjut.** Kedua tile seharusnya memuat fitur yang sama; yang disederhanakan seharusnya jauh lebih
+      kecil dan lebih cepat dipotong. Peramban memuat beberapa tile untuk setiap tampilan, sehingga ukuran tile dan waktu
+      untuk memotongnya menentukan seberapa cepat peta terasa.
+
+      ## 4. Fungsi tile
+
+      Server tile membutuhkan satu hal dari basis data: diberi z, x, dan y, byte-byte tile itu. Itu adalah sebuah fungsi.
+      Fungsi ini ditulis dalam dua bagian, sehingga isi sebuah tile dapat diperiksa tanpa mendekode byte-bytenya:
+
+      - `out.payout_tile_features(z, x, y, crop_year, season)` mengembalikan baris-baris tile, satu per kabupaten/kota, dengan
+        pembayarannya untuk musim itu, indeks, titik picu, dan titik keluar (Bab 9), apakah musim itu sementara (Bab 10), dan
+        geometri yang sudah dipotong. Fungsi ini dideklarasikan `RETURNS TABLE (...)`, fungsi yang dikueri seperti tabel di
+        `FROM`. `LEFT JOIN` mempertahankan kabupaten/kota yang tidak diasuransikan, yang digambar abu-abu;
+      - `out.payout_tile(z, x, y, crop_year, season)` mengemas baris-baris itu ke dalam satu tile: `ST_AsMVT(f, ...)`
+        mengambil setiap baris utuh `f` dan menjadikan kolom-kolomnya atribut fitur; baris tanpa geometri dikeluarkan oleh
+        `ST_AsMVT` sendiri.
+
+      Isi fungsinya ditulis di antara tanda `$$` (dollar quoting, seperti di Bab 10), karena memuat beberapa baris SQL. Kedua
+      fungsi membaca tabel, sehingga bersifat `STABLE`: argumen yang sama memberi hasil yang sama di dalam satu kueri, tetapi
+      tidak lintas perubahan tabel (Bab 9 menjelaskan `IMMUTABLE`, yang akan keliru di sini). Parameter `crop_year` dan
+      `season` bernama sama dengan kolom, sehingga di dalam isi fungsi parameter itu ditulis dengan nama fungsinya,
+      `payout_tile_features.season`; dalam fungsi SQL, nama tanpa kualifikasi berarti kolom.
+
+      Signature-nya, tiga bilangan bulat z, x, dan y lebih dulu dan mengembalikan `bytea`, adalah yang dicari pg_tileserv pada
+      function layer; fungsi ini seharusnya dapat disajikan oleh pg_tileserv (tidak diuji di sini), meskipun pratinjau
+      bawaannya mengharapkan layer bernama `default`, bukan `units`. `CREATE OR REPLACE` tidak dapat mengubah kolom yang
+      dikembalikan sebuah fungsi, sehingga sel ini lebih dulu menghapus kedua fungsi.
+  - n: 12
+    en: "82a86bfeb2fd"
+    id: |-
+      **Periksa sebelum lanjut.** Baris-baris ini adalah apa yang akan ditampilkan peta di persegi itu: unit pertanggungan
+      dengan label musim dan pembayaran, yang lain dengan `insured` false dan tanpa pembayaran. Baris yang kotak pembatasnya
+      bersinggungan dengan tile tetapi garis batasnya tidak mencapai tile maupun buffer-nya kembali tanpa geometri
+      (`has_geom` false) dan dikeluarkan dari tile. Tile ini sedikit lebih besar daripada tile di bagian 3 karena setiap
+      fitur kini membawa lebih banyak atribut.
+
+      ## 5. Menyajikan tile
+
+      Peramban mengambil tile melalui HTTP, pada alamat seperti `/tiles/6/51/33.pbf` (`.pbf`, protocol-buffer file, format
+      biner vector tile; bagian 6). Pustaka standar Python memiliki apa yang dibutuhkan server lokal: `ThreadingHTTPServer`
+      menjawab beberapa permintaan sekaligus, masing-masing dalam thread-nya sendiri, dan sebuah kelas handler kecil
+      menentukan apa yang dikembalikan setiap alamat:
+
+      - `/tiles/{z}/{x}/{y}.pbf?year=...&season=...`: byte-byte `out.payout_tile`, dengan content type vector tile, yang
+        memberi tahu peramban apa isi byte-byte itu. z, x, y, dan tahun diubah menjadi bilangan bulat dan diperiksa terhadap
+        rentangnya, dan musim terhadap kedua nilainya, sebelum sampai ke basis data, dan semuanya diteruskan sebagai parameter
+        kueri, tidak pernah ditempelkan ke SQL. Apa pun yang salah memberi status galat (400 untuk permintaan yang buruk, 500
+        untuk kegagalan server) alih-alih koneksi yang terputus;
+      - `/`: halaman peta yang ditulis di bawah.
+
+      Server berjalan di `127.0.0.1`, sehingga hanya komputer ini yang dapat menjangkaunya, dan berjalan di thread latar
+      belakang, sehingga notebook tetap dapat bekerja; `start_server()` dan `stop_server()` memulai dan menghentikannya. Di
+      Windows kelas `TileServer` mematikan address reuse: bila aktif, seperti pada `HTTPServer` milik Python sendiri, server
+      kedua dapat memakai port yang sudah dipegang server lain dan tidak pernah menerima permintaannya (ledger L173). Ini
+      adalah server untuk pembelajaran: satu koneksi basis data per tile dan tanpa cache.
+  - n: 14
+    en: "7ea3a98bc09c"
+    id: |-
+      Halaman peta adalah file HTML yang pendek. Halaman ini memuat MapLibre GL JS dari CDN unpkg pada versi tetap, 4.7.1,
+      sehingga halaman tidak berubah ketika MapLibre berubah. Halaman ini mendefinisikan satu sumber vektor yang alamat tilenya
+      menunjuk ke server ini, dan satu layer isian yang mewarnai setiap unit menurut proporsi pembayarannya; warnanya adalah
+      *expression* MapLibre (lihat referensi): abu-abu bila unit tidak diasuransikan, biru muda bila diasuransikan tetapi
+      tidak memiliki catatan pembayaran untuk tahun tanam itu, selain itu skala dari 0 sampai 1. Daftar musim dan kolom tahun
+      mengubah alamat tile, legenda menjelaskan warna-warnanya, dan klik membuka popup dengan indeks, titik picu, titik keluar,
+      dan pembayaran. Halaman ini mencantumkan sumber data curah hujan dan batas wilayah dan menyatakan bahwa pembayaran bersifat
+      ilustratif. Sel ini menulisnya ke `WEBMAP`.
+  - n: 16
+    en: "2469915b7f3a"
+    id: |-
+      Sel berikut memulai server dan melakukan apa yang akan dilakukan peramban: mengambil halaman, lalu setiap tile zoom 6 untuk kotak pembatas Jawa, ditambah satu yang jauh dari Jawa dan satu yang di luar rentang, dan menyimpan tile-tile itu
+      untuk bagian 6. Sel ini menghentikan server lagi apa pun yang terjadi di antaranya (`finally`).
+  - n: 18
+    en: "c2714a3ecd2d"
+    id: |-
+      **Periksa sebelum lanjut.** Halaman dan tile seharusnya mengembalikan status 200 dengan content type yang benar, dan
+      tile di luar rentang (kolom 64 pada zoom 6, tempat kolom berjalan dari 0 sampai 63) status 400. Baris 32 pada zoom 6
+      terletak antara khatulistiwa dan sekitar 5,6 derajat lintang selatan, sebagian besar Laut Jawa dengan beberapa pulau
+      kecil, sehingga tile-tilenya sangat kecil atau kosong; baris 33 memuat pulau utama, sampai tile dari bagian 4. Tile
+      6/0/0, di Arktik, kosong (0 byte), yang oleh peta dibiarkan kosong.
+
+      ## 6. Apa yang diterima peramban
+
+      Situs seri ini yang diterbitkan tidak dapat menjalankan server, sehingga bagian ini justru menunjukkan, di dalam
+      notebook, bahwa byte-byte yang dikirim server adalah sebuah peta. Vector tile adalah file biner kecil dalam format
+      **protocol-buffer**: daftar field, masing-masing diawali nomornya dan *wire type* yang menyatakan cara membacanya
+      (bilangan bulat, atau panjang yang diikuti byte sebanyak itu). Bilangan bulat disimpan sebagai *varint*, 7 bit per byte,
+      dengan bit tertinggi berarti masih ada byte berikutnya. Tile adalah daftar layer; setiap layer memiliki daftar kunci dan
+      nilai, dan fitur-fiturnya merujuk ke sana berdasarkan posisi (`tags`); geometri setiap fitur adalah daftar perintah
+      menggambar dalam koordinat tile. Sel di bawah menampilkan angka-angka pertama dari geometri satu fitur.
+  - n: 20
+    en: "7d6f17b9e388"
+    id: |-
+      Setiap angka perintah memuat perintahnya dalam tiga bit terakhir (`& 7`: 1 move to, 2 line to, 7 tutup cincin) dan
+      berapa kali perintah itu diulang dalam sisanya (`>> 3`); setiap titik setelah yang pertama disimpan sebagai langkah dari
+      titik sebelumnya, dalam bentuk zig-zag sehingga langkah kecil ke arah mana pun menjadi angka kecil. Titik pertama diukur
+      dari sudut kiri atas tile dan dapat bernilai negatif, atau melebihi 4.096, bila berada di buffer sekitar tile. Fungsi-fungsi
+      di bawah menyelesaikan pembacanya: fungsi-fungsi itu mengumpulkan kunci dan nilai setiap layer dan mengubah
+      perintah-perintah menjadi cincin. Anda dapat menjalankannya tanpa membacanya baris demi baris; fungsi-fungsi itu mengikuti
+      spesifikasi Mapbox Vector Tile (lihat referensi), dan pustaka peta seperti MapLibre melakukan hal yang sama di peramban.
+  - n: 22
+    en: "0bf930d5c466"
+    id: |-
+      Sel berikut mendekode setiap tile zoom 6 yang dikirim server dan menggambar unit-unit hanya dari tile itu, diwarnai
+      menurut `payout_frac` yang tersimpan di dalamnya, dengan warna yang sama seperti peta langsung. Tidak ada kueri ke basis
+      data untuk gambar ini: gambar ini dibuat dari apa yang dikirim melalui jaringan. Semua tile memakai satu zoom dan satu
+      extent, sehingga koordinatnya muat dalam satu grid (kolom kali 4.096 ditambah koordinat di dalam tile).
+  - n: 24
+    en: "d01623720522"
+    id: |-
+      **Periksa sebelum lanjut.** Gambar ini seharusnya menampilkan Jawa dengan setiap kabupaten/kota, unit pertanggungan
+      diarsir menurut pembayarannya dan yang lain abu-abu, meskipun tidak ada tabel yang dibaca untuk menggambarnya. Judulnya
+      menghitung unit yang membayar, seperti Bab 9 menghitung unit yang membayar pada setiap tahun tanam. Tile yang
+      bertetangga sedikit tumpang tindih di tepinya, yaitu buffer 64 satuan yang dipertahankan `ST_AsMVTGeom` agar peta tidak
+      menampakkan sambungan.
+
+      ## 7. Melihat peta langsung
+
+      Untuk melihat peta langsung di komputer Anda sendiri, jalankan tiga langkah di bawah, masing-masing di selnya sendiri.
+      Setelah kernel dimulai ulang, jalankan lebih dulu sel persiapan, lalu sel-sel bagian 2 dan 5 (halamannya sudah
+      ditulis). Sel bagian 5 yang menguji server menghentikan server yang sedang berjalan di akhirnya.
+
+      ```python
+      start_server()       # 1. mulai, lalu buka alamat yang dicetaknya di peramban web
+      ```
+
+      ```python
+      from IPython.display import IFrame
+      IFrame(f"http://127.0.0.1:{PORT}/", width=900, height=560)   # 2. opsional, di Jupyter: peta di dalam notebook
+      ```
+
+      ```python
+      stop_server()        # 3. setelah selesai
+      ```
+
+      Pilih musim dan tahun tanam di bagian atas; klik sebuah unit untuk melihat angka-angkanya. Peta membutuhkan akses
+      internet untuk memuat MapLibre; tile-tilenya berasal dari basis data Anda sendiri.
+
+      Situs seri ini yang diterbitkan bersifat statis: situs itu dibangun dari notebook yang sudah dieksekusi dan tidak
+      memiliki basis data atau server di belakangnya, sehingga tidak dapat menjawab permintaan tile, dan gambar di bagian 6,
+      yang dibuat dari tile yang disajikan, menggantikan peta langsung.
+  - n: 25
+    en: "e458d3b8edad"
+    id: |-
+      ## 8. Apa yang dibangun seri ini
+
+      Peta ini adalah ujung rantai SQL yang dimulai dari raster curah hujan dan peta sawah (Bab 1, bagian 5). Setiap langkah
+      adalah tabel, view, atau fungsi di dalam basis data, dibangun oleh kueri yang dapat Anda baca dan jalankan lagi. Ketika
+      curah hujan baru tiba, view-view Bab 10 dan 11 dan fungsi tile ini mengikutinya dengan sendirinya; tabel-tabel Bab 4
+      sampai 9 (dasarian, hujan per unit, kalender, indeks, kontrak, pembayaran) dibangun ulang dengan menghapusnya, mulai dari
+      yang terakhir, lalu menjalankan bab-babnya lagi (Bab 9, Pemecahan masalah), dengan masa lalu tetap seperti semula (Bab
+      8). Sel ini mendaftar apa yang dibuat seri ini di keempat skemanya, dan tabel-tabel terbesarnya.
+  - n: 27
+    en: "6bececec4be1"
+    id: |-
+      **Periksa sebelum lanjut.** Sebagian besar ruang dipakai oleh beberapa tabel: poligon sawah (Bab 5) dan raster curah
+      hujan harian (Bab 4); tabel indeks, kontrak, dan pembayaran yang dibangun darinya kecil. Ringkasan di bawah menjelaskan
+      cara membebaskan ruang setelah Anda selesai.
+
+      ## Checkpoint
+
+      Sel di bawah memeriksa, dalam sesi baru, apa yang dibangun bab ini:
+
+      - kedua fungsi, `STABLE` dan parallel safe, dengan fungsi tile mengembalikan `bytea`;
+      - pada tile-tile yang menutupi Jawa pada zoom 6: setiap kabupaten/kota paling banyak sekali per tile, setiap anggota
+        `ref.kabupaten` ada di suatu tile, dan setiap unit pertanggungan dengan nilai pembayaran dan indeks dari `out.payout`
+        untuk musim dan tahun tanam di sel persiapan;
+      - penanda sementara bernilai true hanya pada tahun tanam terakhir;
+      - tile Jawa bagian tengah tidak kosong, memuat fitur sebanyak barisnya yang bergeometri, dan tile yang jauh dari Jawa
+        kosong;
+      - halaman peta di `WEBMAP`.
+
+      Sel ini bergantung pada sel persiapan dan fungsi bantu tile di bagian 2 dan 6.
+  - n: 29
+    en: "4bee46964d0c"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `... is missing: run Chapters 3 to 9 first` | bab sebelumnya belum dijalankan | jalankan bab itu lebih dulu |
+      | `OSError: [WinError 10048]` atau `Address already in use` | program lain, atau server yang masih berjalan, memegang `PORT` | jalankan `stop_server()`, atau isi `PORT` lain di sel persiapan dan jalankan sel-selnya lagi; di Linux atau macOS, tunggu juga satu menit setelah berhenti |
+      | `start_server()` gagal setelah sel-sel bagian 5 dijalankan lagi ketika server masih berjalan | server lama masih memegang port | mulai ulang kernel dan jalankan sel-selnya lagi |
+      | permintaan mengembalikan `404` atau halaman situs lain | server lain menjawab di `PORT` | isi `PORT` lain |
+      | peramban menampilkan halaman tetapi tanpa unit | server sudah dihentikan, atau halaman dibuka sebagai file, bukan dari server | jalankan `start_server()` dan buka alamat yang dicetaknya, bukan filenya |
+      | halaman tetap kosong | MapLibre tidak dapat dimuat dari CDN | periksa koneksi internet; tile-tilenya sendiri tidak membutuhkannya |
+      | Windows menanyakan apakah Python boleh memakai jaringan | firewall mendeteksi program yang aktif di sebuah port | server hanya berjalan di `127.0.0.1`; mengizinkannya atau tidak tidak berpengaruh untuk komputer ini |
+      | `function st_tileenvelope(... margin ...) does not exist` | PostGIS lebih lama dari 3.1 | perbarui PostGIS (seri ini memakai 3.7) |
+  - n: 30
+    en: "8910af25d5e1"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki:
+
+      - `out.payout_tile_features(z, x, y, crop_year, season)`: baris-baris sebuah tile peta, satu per kabupaten/kota, dengan
+        pembayaran, indeks, dan ambangnya, dipotong sebatas tile;
+      - `out.payout_tile(z, x, y, crop_year, season)`: hal yang sama yang dikemas sebagai Mapbox Vector Tile, dengan signature
+        yang dicari pg_tileserv;
+      - server tile kecil di Python dan halaman peta MapLibre di `data_dir/webmap`, untuk melihat pembayaran musim dan tahun
+        tanam mana pun di komputer Anda sendiri.
+
+      Dengan bab ini seri ini selesai. Dalam prosesnya seri ini memakai PostGIS dan PostgreSQL untuk setiap langkah kontrak
+      asuransi berbasis indeks:
+
+      - batas wilayah dan laporan kerusakan dimuat dan diperiksa (Bab 3), raster curah hujan dimuat dan dijumlahkan (Bab 4),
+        poligon sawah diproyeksikan ulang dan di-join ke unit (Bab 5);
+      - raster dan poligon digabungkan melalui tabel bobot (Bab 6), musim ditemukan dengan window function (Bab 7), defisit
+        diberi peringkat terhadap acuan yang tetap (Bab 8);
+      - kontrak ditulis sebagai fungsi SQL (Bab 9), uji balik dan ketidakpastiannya dalam view dan bootstrap (Bab 10), risiko
+        basisnya terhadap kerusakan yang dilaporkan (Bab 11), dan pembayarannya disajikan sebagai peta (bab ini).
+
+      Semua pembayaran bersifat ilustratif, bukan produk asuransi yang dihitung preminya. Untuk membebaskan ruang setelah
+      Anda selesai, hapus basis datanya (`DROP DATABASE crop_insurance_book;` dari basis data lain, seperti di Bab 2) dan
+      hapus folder `data_dir`.
+  - n: 31
+    en: "4f663c1b8496"
+    id: |-
+      ## Selanjutnya
+
+      Seri ini berakhir di sini. Untuk melangkah lebih jauh: sajikan `out.payout_tile` dengan pg_tileserv, unduhan terpisah,
+      untuk peta yang selalu aktif; tambahkan layer rasio risiko basis dari Bab 11 pada salinan Anda sendiri; atau perpanjang
+      rekaman ketika CHC menerbitkan bulan-bulan baru, dan saksikan tahun tanam sementara menjadi final.
+  - n: 32
+    en: "25dcb932d517"
+    id: |-
+      ## Referensi
+
+      - Dokumentasi PostGIS: ST_AsMVT, <https://postgis.net/docs/ST_AsMVT.html>; ST_AsMVTGeom,
+        <https://postgis.net/docs/ST_AsMVTGeom.html>; ST_TileEnvelope, <https://postgis.net/docs/ST_TileEnvelope.html>;
+        ST_Simplify, <https://postgis.net/docs/ST_Simplify.html>
+      - Spesifikasi Mapbox Vector Tile, <https://github.com/mapbox/vector-tile-spec>
+      - Wiki OpenStreetMap, slippy map tile names (rumus tile), <https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames>
+      - pg_tileserv, function layer, <https://github.com/CrunchyData/pg_tileserv>
+      - MapLibre GL JS 4.7.1, <https://github.com/maplibre/maplibre-gl-js/releases/tag/v4.7.1>; style expression,
+        <https://maplibre.org/maplibre-style-spec/expressions/>
+      - Dokumentasi Python: `http.server`, <https://docs.python.org/3/library/http.server.html>; `socketserver`,
+        <https://docs.python.org/3/library/socketserver.html>
+      - Dokumentasi PostgreSQL 18: fungsi SQL, <https://www.postgresql.org/docs/18/xfunc-sql.html>; volatilitas fungsi,
+        <https://www.postgresql.org/docs/18/xfunc-volatility.html>
+      - Data: CHIRPS v3, ledger L27; batas wilayah, ledger L139; perilaku server lokal dan waktunya, ledger L173

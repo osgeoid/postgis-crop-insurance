@@ -1,0 +1,131 @@
+---
+title: "Asuransi pertanian berbasis indeks dengan PostGIS"
+description: "Tutorial dari OSGeo Indonesia: kontrak asuransi berbasis indeks untuk padi di Jawa, dibangun langkah demi langkah di PostgreSQL dan PostGIS dari Python."
+toc: false
+---
+
+# Asuransi pertanian berbasis indeks dengan PostGIS
+
+Tutorial ini membangun satu kasus terapan dari awal sampai akhir: **asuransi berbasis indeks untuk padi di Jawa**.
+Kontrak berbasis indeks membayar ketika sebuah indeks yang diukur, di sini kekurangan curah hujan, melewati ambang
+tertentu, bukan ketika petugas penilai kerugian memastikan kerusakan di lapangan. Dalam dua belas bab, Anda memuat data
+curah hujan satelit dan peta sawah ke dalam basis data spasial, mengolahnya menjadi indeks kekeringan untuk setiap
+kabupaten/kota yang diasuransikan, menetapkan titik picu dan titik keluar kontrak, menguji berapa yang akan dibayarkan
+kontrak itu sejak 1981, mengukur risiko basisnya terhadap kerusakan akibat kekeringan yang dilaporkan Kementerian
+Pertanian, dan menyajikan pembayarannya sebagai peta web.
+
+Setiap langkah analisis ditulis dalam SQL dan dijalankan dari Python pada PostgreSQL dengan ekstensi PostGIS, sehingga
+setiap hasil berupa tabel, view, atau fungsi yang dapat dibaca, dikueri ulang, dan dibangun kembali. Seri ini
+menunjukkan apa yang ditambahkan basis data spasial pada pekerjaan semacam ini: raster dan poligon bertemu dalam satu
+kueri, hasil yang dapat dipakai ulang oleh langkah berikutnya dan oleh orang lain, dan peta yang disajikan langsung dari
+tabel.
+
+**Untuk siapa.** Analis yang terbiasa dengan Python dan pandas, pernah memakai QGIS dan sedikit SQL, dan baru mengenal
+PostGIS. Tidak diperlukan latar belakang asuransi: Bab 1 menjelaskan bagian-bagian kontrak berbasis indeks dan
+istilah yang dipakai di seluruh seri.
+
+Seluruh bab tersedia dalam bahasa Indonesia. Teksnya diterjemahkan dari edisi bahasa Inggris; kode dan keluaran sel
+tetap dalam bahasa Inggris, sehingga angka di dalam teks memakai koma desimal dan angka di keluaran sel memakai titik
+desimal.
+
+## Cakupan dan batasan tutorial ini
+
+Ini adalah tutorial tentang PostGIS, bukan panduan merancang asuransi pertanian. Asuransi pertanian berbasis indeks
+dipilih sebagai kasus yang mengikat seluruh seri karena kasus ini memakai banyak kemampuan basis data spasial: raster
+dan poligon dalam satu kueri, deret waktu per wilayah, ambang yang diterapkan dalam SQL, dan hasil yang disajikan
+sebagai peta. Metode asuransinya mengikuti kasus ini hanya sejauh yang dibutuhkan oleh materi PostGIS, dan mungkin
+tidak sesuai dengan cara produk semacam ini seharusnya dibangun dalam praktik. Indeksnya tidak dikalibrasi terhadap
+hasil panen atau kerugian yang diasuransikan, curah hujannya tidak diperiksa terhadap penakar hujan atau bersama
+petani, dan kontraknya tidak diberi harga premi. Setiap pilihan didokumentasikan beserta alternatifnya
+([Bab 1](01-index-insurance.qmd) dan [halaman sumber](sources.qmd)), tetapi tidak satu pun disajikan sebagai praktik
+terbaik. Titik picu, titik keluar, dan aturan pembayarannya bersifat ilustratif, tidak ada bagian tutorial ini yang
+merupakan saran untuk membeli atau menjual asuransi, dan laporan kerusakan yang dipakai untuk menguji kontrak adalah
+luas yang dilaporkan, bukan hasil pengukuran.
+
+**PostGIS sebagai inti, bukan satu-satunya.** Setiap langkah analisis berjalan di dalam basis data, yaitu PostgreSQL
+dengan PostGIS untuk data vektor maupun raster; karena itulah PostGIS ada di judul. Memasukkan data, membuat gambar,
+dan menyajikan peta memakai perangkat lunak sumber terbuka lain, semuanya dijalankan dari Python: raster2pgsql (bagian
+dari PostGIS) dan rasterio untuk raster curah hujan; geopandas, pyarrow, dan shapely untuk batas wilayah dan sawah;
+requests dan BeautifulSoup untuk unduhan dan halaman laporan kerusakan; psycopg dan SQLAlchemy untuk berkomunikasi
+dengan basis data; pyproj, pandas, dan matplotlib untuk memeriksa dan menampilkan hasil; serta MapLibre GL JS untuk
+peta web. GDAL bekerja di balik beberapa di antaranya, baik di dalam PostGIS raster maupun rasterio. Bab-bab tutorial
+memakai 56 fungsi PostGIS: 31 untuk geometri, 22 untuk raster, dan 3 untuk vector tile (ledger L174).
+
+## Alur kerja
+
+Setiap kotak adalah sumber data atau tabel dalam basis data; setiap panah adalah langkah yang dibangun dengan SQL,
+diberi label bab yang membangunnya. [Bab 1](01-index-insurance.qmd) menjelaskan kasusnya dan skema tempat tabel-tabel
+itu disimpan.
+
+```{mermaid}
+%%{init: {"theme": "neutral"}}%%
+flowchart TB
+  B["Batas wilayah<br/>BIG 2022"] -->|Bab 3| K["ref.kabupaten<br/>kabupaten/kota"]
+  D["Laporan kerusakan<br/>datanonkom"] -->|Bab 3| DR["raw.datanonkom_damage<br/>kerusakan per bulan"]
+  C["Curah hujan<br/>CHIRPS v3"] -->|Bab 4| CR["raw.chirps_rnl_daily<br/>satu raster per hari"]
+  CR -->|Bab 4| DK["idx.chirps_dekad<br/>curah hujan dasarian"]
+  P["Sawah<br/>Kementan 2015"] -->|Bab 5| PF["ref.paddy_moa2015<br/>poligon sawah"]
+  K --> PF
+  PF -->|Bab 5| U["idx.insured_unit<br/>99 unit pertanggungan"]
+  DK -->|Bab 6| W["idx.dekad_rain<br/>hujan pada lahan sawah"]
+  PF --> W
+  U --> W
+  W -->|Bab 7| CAL["idx.season_dekad<br/>kalender tanam"]
+  CAL -->|Bab 8| I["idx.season_index<br/>indeks kekeringan"]
+  I -->|Bab 9| CT["idx.contract<br/>titik picu dan titik keluar"]
+  CT -->|Bab 9| PO["out.payout<br/>pembayaran"]
+  PO -->|Bab 10| BT["out.backtest_summary<br/>uji balik"]
+  PO -->|Bab 11| BR["out.basis_risk<br/>risiko basis"]
+  DR --> BR
+  PO -->|Bab 12| MAP["Peta web<br/>vector tile"]
+```
+
+## Bab
+
+{{< include _chapters.md >}}
+
+Bab yang baru ditulis dalam satu bahasa tetap muncul di daftar bahasa lainnya, berupa halaman singkat yang menautkan ke
+versi yang sudah ada.
+
+Setiap bab dibuka dengan "Sekilas": apa yang dibangunnya, apa yang dibutuhkannya dari bab-bab sebelumnya, dan berapa
+lama waktu yang diperlukan saat diuji.
+
+## Sebelum mulai
+
+- **Perangkat lunak:** PostgreSQL dengan PostGIS, dan environment Python dalam
+  [`environment.yml`](https://github.com/osgeoid/postgis-crop-insurance/blob/main/environment.yml). [Bab 2](02-setup.ipynb) memasang
+  keduanya di Windows, tempat seri ini ditulis dan dijalankan dengan PostgreSQL 18 dan PostGIS 3.7, beserta petunjuk
+  untuk macOS dan Linux. Koneksi basis data dan folder data diatur dalam
+  [`config.yml`](https://github.com/osgeoid/postgis-crop-insurance/blob/main/config.yml).
+- **Data:** setiap bab mengunduh data yang dibutuhkannya saat pertama kali dijalankan. Batas wilayah, curah hujan, dan
+  sawah tersedia sebagai file yang dirilis bersama repositori ini, masing-masing diperiksa dengan checksum (Bab 3 sampai
+  5), sekitar 1,4 GB seluruhnya; laporan kerusakan dikumpulkan dari halaman web Kementerian Pertanian, perlahan dan
+  dengan salinan lokal, seperti dijelaskan di Bab 3. Bagian atas setiap bab menyebutkan apa yang diunduh dan berapa lama
+  waktu yang diperlukan.
+- **Ruang penyimpanan:** simpan data dan basis data di luar folder yang disinkronkan oleh layanan cloud. Basis data
+  tutorial tumbuh hingga beberapa gigabyte, sebagian besar berupa poligon sawah dan raster curah hujan harian (Bab 12,
+  bagian 8).
+- **Notebook:** setiap bab ditampilkan bersama keluaran dari eksekusi penulis. Tautan "Lihat sumber" di bagian bawah
+  setiap halaman membukanya di GitHub, tempat Anda dapat mengunduh dan menjalankannya sendiri. Setiap bab diakhiri
+  dengan checkpoint yang berhenti dengan galat jika hasilnya tidak sesuai dengan yang dibutuhkan bab berikutnya.
+
+## Asal angka-angka
+
+Setiap angka dalam bab berasal dari sel keluaran di bab yang sama atau dari satu baris di
+[halaman sumber](sources.qmd), yang menyebutkan bagaimana angka itu diukur atau dari mana dibaca.
+
+## English
+
+Seluruh seri tersedia dalam [bahasa Inggris](../en/index.qmd).
+
+## Repositori
+
+Kode sumber, isu, dan riwayat: [github.com/osgeoid/postgis-crop-insurance](https://github.com/osgeoid/postgis-crop-insurance).
+Pengelola: Benny Istanto. Bagian dari tutorial [OSGeo Indonesia](https://osgeo.id/).
+
+## Lisensi dan sitasi
+
+Kode berlisensi [Mozilla Public License 2.0](https://github.com/osgeoid/postgis-crop-insurance/blob/main/LICENSE), teks
+berlisensi [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Data mengikuti ketentuannya masing-masing, yang
+tercantum di daftar sumber. Untuk mengutip tutorial ini, gunakan
+[file sitasi](https://github.com/osgeoid/postgis-crop-insurance/blob/main/CITATION.cff) di repositori.

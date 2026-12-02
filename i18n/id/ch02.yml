@@ -1,0 +1,326 @@
+# Bab 2, edisi Bahasa Indonesia. Build: python tools/i18n.py build 2
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch02.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 2
+source: en/02-setup.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# The repository root, whether the notebook runs from en/, id/ or the root itself": "# Root repositori, baik notebook dijalankan dari en/, id/ maupun dari root itu sendiri"
+cells:
+  - n: 0
+    en: "673600fcbbbc"
+    id: |-
+      ---
+      title: "Bab 2: Menyiapkan PostgreSQL, PostGIS dan Python"
+      glance:
+        build: "Basis data crop_insurance dengan PostGIS dan PostGIS raster, empat skemanya, dan koneksi dari Python yang sudah diuji"
+        needs: "Hak untuk memasang perangkat lunak di komputer Anda (diuji di Windows 11); instalasi conda seperti Miniforge"
+        time: "Installer, lalu beberapa detik kode (checkpoint mencetak berapa lama kode berjalan)"
+        level: "Pemula"
+      ---
+  - n: 1
+    en: "39fe8cce6779"
+    id: |-
+      # Bab 2: Menyiapkan PostgreSQL, PostGIS dan Python
+
+      Setiap bab berikutnya menyimpan datanya dan menjalankan analisisnya dalam satu basis data PostgreSQL dengan ekstensi
+      PostGIS. Bab ini memasang server basis data dan PostGIS, memberi Python cara untuk masuk tanpa kata sandi di notebook
+      mana pun, membuat basis data tutorial `crop_insurance` dengan ekstensi spasial dan raster, lalu menguji hasilnya dengan
+      empat pemeriksaan yang jawaban benarnya sudah diketahui sebelumnya: proyeksi peta, pergeseran datum, luas di permukaan
+      bumi, dan raster yang ditulis ke GeoTIFF lalu dibaca kembali.
+  - n: 2
+    en: "984bd732aee7"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - memasang PostgreSQL dan PostGIS di Windows, dan mengetahui pilihan installer mana yang diandalkan seri ini;
+      - menghubungkan Python ke PostgreSQL melalui file kata sandi, bukan kata sandi di dalam kode;
+      - membuat basis data, ekstensi `postgis` dan `postgis_raster`, serta skema-skema seri ini dari Python;
+      - menyimpan pengaturan pada basis data dengan `ALTER DATABASE ... SET`, dan menjelaskan mengapa pengaturan itu hanya
+        berlaku untuk sesi baru;
+      - memeriksa instalasi dengan kueri yang jawaban benarnya sudah Anda ketahui sebelumnya.
+  - n: 3
+    en: "14cba0be790c"
+    id: |-
+      **Sebelum menjalankan** bab ini, baca [Bab 1](01-index-insurance.qmd) untuk rencana seri ini. Anda memerlukan hak
+      untuk memasang perangkat lunak di komputer Anda. Notebook ini sendiri memerlukan environment Python dari bagian 2 dan
+      server PostgreSQL yang sedang berjalan.
+  - n: 4
+    en: "039e95dc5369"
+    id: |-
+      ## 1. Memasang PostgreSQL dan PostGIS
+
+      PostgreSQL adalah server basis data. PostGIS adalah ekstensi yang menambahkan tipe geometry (koordinat pada peta datar),
+      tipe geography (koordinat pada bola bumi) dan tipe raster, beserta fungsi-fungsi yang bekerja padanya (ledger L129). Di
+      Windows keduanya tersedia sebagai installer. Seri ini diuji dengan PostgreSQL 18.7 dan PostGIS 3.7.0 di Windows 11
+      (ledger L14).
+
+      **Langkah 1: PostgreSQL.** Unduh installer Windows untuk PostgreSQL 18 dari
+      [halaman unduhan PostgreSQL untuk Windows](https://www.postgresql.org/download/windows/) lalu jalankan:
+
+      - pertahankan komponen Server, Command Line Tools dan Stack Builder; pgAdmin, sebuah klien grafis, bersifat opsional dan
+        tidak dipakai dalam seri ini;
+      - beri pengguna `postgres` sebuah kata sandi dan simpan untuk bagian 3;
+      - pertahankan port 5432 kecuali installer mengusulkan port lain (ini terjadi bila PostgreSQL lain sudah memakai 5432);
+        port mana pun yang Anda pertahankan dimasukkan ke `config.yml`;
+      - pertahankan locale bawaan dan direktori data bawaan; jika Anda mengubah direktori data, letakkan di luar folder yang
+        disinkronkan oleh layanan cloud, seperti OneDrive.
+
+      **Langkah 2: PostGIS.** Pasang bundel PostGIS untuk versi PostgreSQL Anda, baik dari Stack Builder (kategori Spatial
+      Extensions) maupun dari halaman unduhan PostGIS untuk Windows. Bundel 3.7.0 tersedia untuk PostgreSQL 15 sampai 19 dan
+      mencakup dukungan raster, dukungan vector tile, serta pemuat `raster2pgsql` dan `shp2pgsql` (ledger L16). conda, sumber
+      paket-paket Python, tidak memiliki build PostGIS untuk Windows, sehingga tidak dapat menggantikan langkah ini
+      (ledger L15). Jika installer menawarkan untuk membuat contoh basis data spasial, biarkan tidak dicentang: bagian 4 yang membuat
+      basis datanya.
+
+      Bundel itu kemudian mengajukan lima pertanyaan, masing-masing tentang pengaturan tingkat sistem (ledger L23). Seri ini
+      menjawab ya untuk kelimanya:
+
+      | Pertanyaan | Yang diatur | Dipakai di sini |
+      |---|---|---|
+      | PROJ_LIB | tempat PROJ mencari data sistem koordinatnya | ya: server membutuhkannya untuk mencari kode EPSG |
+      | GDAL_DATA | tempat GDAL mencari file datanya | basis data juga mendapat path ini di bagian 5 |
+      | key GDAL drivers | format file raster mana yang boleh dipakai PostGIS | bagian 5 mempersempitnya menjadi GeoTIFF untuk basis data ini |
+      | out-db rasters | apakah raster boleh tetap berupa file di luar basis data | bagian 5 mematikannya untuk basis data ini |
+      | SSL bundle | sertifikat untuk permintaan web yang aman | tidak oleh server; lihat Pemecahan masalah |
+
+      **Langkah 3: mulai ulang layanan PostgreSQL.** Layanan yang sudah berjalan tidak melihat variabel yang diatur setelah
+      layanan itu dimulai. Pada mesin yang diuji di sini, server terus berjalan tanpa dimulai ulang: server melaporkan
+      pengaturan raster dalam keadaan mati (ledger L24), dan GDAL di dalamnya tidak dapat mengenali kode EPSG (ledger L134).
+      Mulai ulang layanan dari aplikasi Services di Windows (`postgresql-x64-18` untuk versi 18, ledger L14), atau mulai ulang
+      komputer. Uji 4 di bagian 6 memberi tahu apakah langkah ini sudah berlaku.
+
+      **macOS dan Linux.** [Halaman Getting Started](https://postgis.net/documentation/getting_started/) proyek PostGIS memuat
+      petunjuk untuk macOS, Ubuntu dan Debian, Red Hat, SUSE dan Docker (ledger L136). Di sana, isi `gdal_datapath` dalam
+      `config.yml` dengan `null`. Seri ini hanya diuji di Windows.
+  - n: 5
+    en: "2dd2803d14de"
+    id: |-
+      ## 2. Environment Python
+
+      File `environment.yml` di root repositori mencantumkan paket-paket Python yang dipakai bab-bab seri ini; komentarnya
+      menyebutkan versi yang dipakai saat bab-bab itu dijalankan. Eksekusi itu memakai environment conda yang sudah ada dengan
+      paket-paket ini, bukan environment yang baru dibuat dari file tersebut. Di Windows, buka Miniforge Prompt (atau prompt
+      conda lain), masuk ke folder repositori, lalu jalankan:
+
+      ```
+      conda env create -f environment.yml
+      conda activate crop-insurance
+      jupyter lab
+      ```
+
+      Di Jupyter, buka `id/02-setup.ipynb` dan pastikan notebook berjalan pada Python dari environment itu (menu Kernel,
+      Change Kernel).
+
+      Bab-bab membaca pengaturannya dari `config.yml` di root repositori: lokasi basis data, namanya, dua pengaturan raster,
+      dan tempat menyimpan data yang diunduh. Ubah file ini jika server atau folder Anda berbeda. File ini tidak berisi kata
+      sandi.
+
+      Sel pertama juga mengatur satu variabel environment sebelum apa pun mengimpor numpy. Di environment tempat seri ini
+      diuji, perkalian matriks numpy menghentikan proses Python tanpa pesan kecuali `MKL_THREADING_LAYER` diatur ke
+      `SEQUENTIAL` (ledger L128). Sel pertama setiap bab mengaturnya.
+  - n: 7
+    en: "aa847b5c8193"
+    id: |-
+      **Periksa sebelum lanjut.** psycopg berkomunikasi dengan server melalui libpq, pustaka klien PostgreSQL; versinya
+      dicetak sebagai satu angka, 180007 untuk 18.7. Data PROJ milik pyproj seharusnya berada di dalam environment: jika
+      tertulis di luar (outside), Python membaca data koordinat milik program lain (lihat Pemecahan masalah). Paket-paket
+      untuk bab-bab berikutnya seharusnya semuanya memiliki versi; `PackageNotFoundError` berarti notebook berjalan pada
+      Python lain, bukan pada environment dari bagian ini. Pengaturan basis data seharusnya sesuai dengan instalasi Anda.
+  - n: 8
+    en: "4e931e4ee13e"
+    id: |-
+      ## 3. File kata sandi sebagai pengganti kata sandi
+
+      Pustaka klien PostgreSQL mencari kata sandi dalam sebuah file, satu baris per koneksi dengan bentuk
+      `hostname:port:database:username:password`. Masing-masing dari empat kolom pertama boleh berisi `*`, yang cocok dengan
+      apa saja, dan baris pertama yang cocok yang dipakai. Titik dua atau garis miring terbalik di dalam suatu kolom, misalnya
+      di dalam kata sandi, ditulis dengan garis miring terbalik di depannya (ledger L126). Dengan file ini, tidak ada notebook
+      dalam seri ini yang memuat kata sandi.
+
+      Di Windows, filenya adalah `%APPDATA%\postgresql\pgpass.conf` (ledger L126). Untuk membuatnya:
+
+      1. Tekan Windows+R, ketik `%APPDATA%` lalu tekan Enter. Explorer membuka folder Roaming Anda.
+      2. Jika belum ada folder `postgresql`, buat folder itu.
+      3. Di Notepad, tulis satu baris, `localhost:5432:*:postgres:YOUR_PASSWORD`, dengan port Anda dan kata sandi dari
+         bagian 1.
+      4. Simpan di folder itu dengan "Save as type: All files" dan nama `pgpass.conf`. Jika tidak, Notepad menyimpannya
+         sebagai `pgpass.conf.txt`, dan Explorer menyembunyikan `.txt`-nya.
+
+      Di macOS dan Linux filenya adalah `~/.pgpass`, dan PostgreSQL mengabaikannya kecuali hanya Anda yang dapat membacanya
+      (`chmod 0600 ~/.pgpass`). Variabel `PGPASSFILE` dapat menunjuk ke file di tempat lain (ledger L126).
+
+      Sel berikut mencari file itu dan menampilkan nama-nama di foldernya. Sel itu tidak membaca isi file.
+  - n: 10
+    en: "bfa447591196"
+    id: |-
+      **Periksa sebelum lanjut.** File itu seharusnya ada. Jika folder menampilkan `pgpass.conf.txt`, ganti namanya. Sel
+      berikut terhubung ke `postgres`, basis data bawaan untuk koneksi yang dimiliki setiap server baru; server juga membuat
+      dua template, `template0` dan `template1`, yang menjadi sumber salinan basis data baru (ledger L133).
+  - n: 12
+    en: "bee782801ff1"
+    id: |-
+      **Periksa sebelum lanjut.** Baris pertama menyebutkan versi PostgreSQL dan platformnya. "Available" berarti file
+      ekstensi sudah terpasang di server; ekstensi itu belum diaktifkan di basis data mana pun (bagian 5 yang melakukannya).
+      Daftar itu harus memuat `postgis` dan `postgis_raster`; yang lain ikut terpasang bersama bundel dan tidak dipakai di
+      sini. Jika daftarnya kosong, bundel PostGIS belum terpasang untuk server ini. Jika sel gagal dengan
+      `fe_sendauth: no password supplied`, file kata sandi tidak ada atau barisnya tidak cocok dengan host, port, atau
+      pengguna di `config.yml`; `password authentication failed` berarti file ditemukan tetapi kata sandinya salah, atau `:`
+      atau `\` di dalamnya tidak di-escape.
+  - n: 13
+    en: "669247d50bb2"
+    id: |-
+      ## 4. Membuat basis data
+
+      `CREATE DATABASE` tidak memiliki opsi `IF NOT EXISTS` dan tidak dapat dijalankan di dalam blok transaksi (ledger L127).
+      Blok transaksi adalah sekelompok pernyataan yang berhasil atau gagal bersama-sama. psycopg memulai blok ini dengan
+      pernyataan pertama pada sebuah koneksi dan membiarkannya terbuka sampai commit atau rollback, kecuali koneksi berada
+      dalam mode autocommit (ledger L130). Karena itu sel ini terhubung dengan `autocommit=True`, mencari nama basis data di
+      `pg_database`, tabel sistem yang mendaftar basis data, dan membuat basis data hanya jika belum ada.
+
+      `TEMPLATE template0` menyalin template kosong, yang menerima encoding apa pun; menyalin `template1` akan gagal bila
+      encoding-nya bukan UTF8 (ledger L133). `sql.Identifier` mengutip nama sesuai aturan SQL, yang lebih aman daripada
+      menempelkannya ke pernyataan sebagai teks (ledger L130).
+  - n: 15
+    en: "5cb30a6a5fc7"
+    id: |-
+      Pada eksekusi pertama sel ini mencetak "created database crop_insurance". Jalankan lagi dan sel melaporkan bahwa basis
+      data sudah ada: setiap sel penyiapan di bab ini aman untuk diulang. Keluaran yang tersimpan di notebook ini berasal dari
+      mesin tempat basis data sudah ada.
+  - n: 16
+    en: "2e906b730053"
+    id: |-
+      ## 5. Ekstensi, pengaturan raster dan skema
+
+      **Ekstensi.** Bundel menaruh PostGIS di server; `CREATE EXTENSION` mengaktifkannya di satu basis data. Sejak PostGIS
+      3.0, dukungan raster adalah ekstensi terpisah, `postgis_raster` (ledger L129).
+  - n: 18
+    en: "87fd7c4e801c"
+    id: |-
+      **Periksa sebelum lanjut.** Baris itu mencantumkan PostGIS dan pustaka-pustaka yang dipakainya (GEOS, PROJ, GDAL) dan
+      seharusnya diakhiri dengan `RASTER`. Jika memuat "GDAL_DATA not found", uji 4 di bawah memberi tahu apakah hal itu
+      berpengaruh; pada mesin yang diuji di sini, pesan itu muncul bersama masalah EPSG dari bagian 1, langkah 3
+      (ledger L134).
+
+      **Pengaturan raster.** `ALTER DATABASE ... SET` menyimpan sebuah pengaturan pada basis data. Pengaturan itu menjadi
+      nilai bawaan setiap sesi yang dimulai kemudian di basis data itu, bukan sesi yang sedang berjalan (ledger L127), dan
+      pengaturan PostGIS ini hanya dapat diubah oleh superuser seperti `postgres` (ledger L131). Tiga pengaturan disimpan:
+
+      - `postgis.gdal_enabled_drivers`: format file yang boleh dibaca dan ditulis fungsi raster. Instalasi standar tidak
+        mengaktifkan satu pun (ledger L131); seri ini hanya memerlukan GeoTIFF, dari `config.yml`.
+      - `postgis.enable_outdb_rasters`: apakah raster boleh tetap berupa file di luar basis data. Bila pengaturan ini aktif,
+        `SELECT` biasa dapat membuat server membaca file dari disknya sendiri, yang sudah diukur pada mesin yang diuji di sini
+        (ledger L135). Tidak ada tabel dalam seri ini yang membutuhkannya, jadi sel ini mematikannya, juga untuk
+        mengesampingkan nilai bawaan tingkat sistem yang diatur installer.
+      - `postgis.gdal_datapath`: lokasi file data GDAL, dari `config.yml` (hanya Windows; dilewati jika null).
+
+      `ALTER DATABASE ... SET` tidak dapat menerima nilai sebagai parameter `%s`, jadi nilainya dilewatkan melalui
+      `sql.Literal` (ledger L130). Nama pengaturan terdiri atas dua bagian, `postgis` dan `gdal_enabled_drivers`, dan
+      `sql.Identifier` mengutip masing-masing.
+  - n: 20
+    en: "e5485d992e50"
+    id: |-
+      **Periksa sebelum lanjut.** Belum ada yang perlu diperiksa: nilai yang dicetak adalah nilai saat sesi ini dimulai,
+      bukan nilai yang baru disimpan. Pada basis data yang baru saja dibuat, nilainya adalah bawaan server, yaitu
+      `DISABLE_ALL` pada mesin yang diuji di sini (ledger L24). Nilai yang tersimpan dibaca dalam sesi baru di bawah.
+
+      **Skema.** Skema adalah kelompok tabel bernama di dalam basis data (ledger L127). Seri ini memakai empat skema (Bab 1,
+      bagian 5).
+  - n: 22
+    en: "5b0f3ccb853b"
+    id: |-
+      **Koneksi untuk bab-bab berikutnya.** Bab-bab berikutnya membuka sesinya dengan fungsi di bawah. Bila dipakai sebagai
+      `with connect() as conn:`, sebuah sesi meng-commit pekerjaannya saat blok selesai dan melakukan rollback jika blok
+      memunculkan galat (ledger L130), sehingga sel yang gagal tidak meninggalkan tabel yang setengah tertulis.
+  - n: 24
+    en: "756d041bcfa7"
+    id: |-
+      **Periksa sebelum lanjut.** Sesi baru menampilkan nilai yang tersimpan: `GTiff`, `off` dan, di Windows, path data
+      GDAL dari `config.yml`.
+  - n: 25
+    en: "36b0f5b71cca"
+    id: |-
+      ## 6. Menguji dengan jawaban yang sudah diketahui
+
+      Pemeriksaan instalasi hanya berguna jika Anda mengetahui jawaban yang benar sebelum menjalankannya. Sel berikut
+      menjalankan empat uji di dalam basis data dan menghitung jawaban yang sama dengan pyproj di Python, yang memakai salinan
+      PROJ-nya sendiri (9.7.1 di environment yang diuji, dibandingkan 9.8.1 di server; ledger L134).
+
+      1. **Proyeksi peta.** Titik 110 BT, 7 LS, di Kab. Batang, Jawa Tengah (ledger L134), diproyeksikan dari bujur dan
+         lintang (EPSG:4326) ke UTM zona 49 Selatan (EPSG:32749). Kedua sisi memakai datum yang sama, jadi uji ini memeriksa
+         bahwa PROJ berjalan di dalam server.
+      2. **Pergeseran datum.** Titik yang sama dikonversi ke datum Batavia (EPSG:4211), yang dulu dipakai untuk peta Jawa.
+         Titik itu bergeser sekitar 120 m (ledger L134); server harus membaca parameter datum dari data PROJ-nya.
+      3. **Luas di permukaan bumi.** Satu sel berukuran 0,01 kali 0,01 derajat, sebagai `geography`, diukur pada sferoid
+         dalam meter persegi (ledger L132). `Geod` milik pyproj mengukur sel yang sama. Luas sel itu sekitar 122 ha, karena
+         0,01 derajat kira-kira 1,1 km sedekat ini dengan khatulistiwa.
+      4. **Uji tulis-baca (*round trip*) raster.** Raster 10 kali 10 berisi nilai 5,5 dalam EPSG:4326 ditulis menjadi byte GeoTIFF lalu dibaca
+         kembali. Byte itu membawa kode EPSG (ledger L134), jadi raster seharusnya kembali dengan SRID 4326, 100 sel yang sama,
+         dan grid yang sama. SRID 0 berarti GDAL di dalam server tidak dapat mengenali kode EPSG.
+  - n: 27
+    en: "377e4a01c917"
+    id: |-
+      **Periksa sebelum lanjut.** Uji 1 dan 2 seharusnya sama sampai digit yang dicetak. Pada uji 2 bujur bergeser sekitar
+      0,0011 derajat, yaitu pergeseran datum; hasil yang sama dengan masukan berarti server tidak menerapkan pergeseran. Uji 3
+      seharusnya berselisih jauh di bawah satu meter persegi (bola sebagai pengganti sferoid akan memberi sekitar 2.700 m2
+      lebih kecil, ledger L132). Uji 4 seharusnya hanya menampilkan `GTiff`, dan membaca kembali SRID 4326, 100 sel, rata-rata
+      5,5 dan grid yang sama. SRID 0 berarti server masih berjalan tanpa data PROJ-nya: mulai ulang layanan (bagian 1,
+      langkah 3). Daftar driver yang kosong berarti pengaturan raster belum sampai ke sesi ini: buka koneksi baru.
+  - n: 28
+    en: "affda716d1f7"
+    id: |-
+      ## Checkpoint
+
+      Sel di bawah menjalankan uji-uji itu lagi dalam sesi baru, bersama pengaturan dan objek yang dibutuhkan bab-bab
+      berikutnya, dan berhenti dengan galat jika ada yang tidak sesuai harapan. Sel ini hanya bergantung pada sel penyiapan
+      dan fungsi-fungsi yang didefinisikan di atas.
+  - n: 30
+    en: "dcb7d2b5cc0c"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `FileNotFoundError: config.yml not found` | Jupyter dimulai di luar repositori | jalankan `jupyter lab` di folder repositori (bagian 2) |
+      | `ModuleNotFoundError` atau `PackageNotFoundError` | notebook berjalan pada Python lain | pilih kernel dari environment `crop-insurance` (bagian 2) |
+      | `fe_sendauth: no password supplied` | tidak ada file kata sandi, atau barisnya tidak cocok dengan host, port, atau pengguna | buat file dari bagian 3; periksa kolom-kolomnya terhadap `config.yml` |
+      | `password authentication failed for user "postgres"` | file ditemukan, tetapi kata sandinya salah | perbaiki kata sandi; escape `:` dan `\` dengan garis miring terbalik (bagian 3) |
+      | `connection refused` | layanan tidak berjalan, atau berjalan di port lain | jalankan `postgresql-x64-18` di Services (ledger L14); periksa `port` di `config.yml` |
+      | `postgis` tidak ada di daftar ekstensi yang tersedia, atau `could not open extension control file` | bundel PostGIS belum terpasang untuk versi PostgreSQL ini | jalankan installer bundel untuk versi Anda (ledger L16) |
+      | `conda install postgis` gagal di Windows | conda-forge tidak memiliki build Windows (ledger L15) | pakai bundel PostGIS (bagian 1) |
+      | `permission denied to set parameter` | pengguna bukan superuser (ledger L131) | jalankan bagian 5 sebagai `postgres` |
+      | daftar driver kosong, `DISABLE_ALL` di sesi baru | pengaturan bagian 5 tidak tersimpan | jalankan ulang bagian 5, lalu buka koneksi baru |
+      | uji 4 membaca kembali SRID 0 | server dimulai sebelum installer PostGIS mengatur PROJ_LIB (ledger L134) | mulai ulang layanan PostgreSQL (bagian 1, langkah 3) |
+      | data PROJ milik pyproj di luar environment, atau galat pyproj tentang `proj.db` | Python membaca data PROJ dari installer PostGIS melalui PROJ_LIB (ledger L23) | jalankan Jupyter dari environment yang sudah diaktifkan (bagian 2) |
+      | galat HTTPS tentang sertifikat di bab-bab berikutnya | Python memakai bundel sertifikat dari installer melalui CURL_CA_BUNDLE (ledger L23) | jalankan Jupyter dari environment yang sudah diaktifkan |
+      | kernel mati tanpa pesan saat langkah numpy | masalah threading numpy dari bagian 2 (ledger L128) | pertahankan `MKL_THREADING_LAYER=SEQUENTIAL` di sel pertama |
+  - n: 31
+    en: "18e776c1d724"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki:
+
+      - PostgreSQL dengan bundel PostGIS, dan file kata sandi sehingga tidak ada notebook yang memuat kata sandi;
+      - basis data `crop_insurance` dengan ekstensi `postgis` dan `postgis_raster`;
+      - tiga pengaturan raster yang tersimpan pada basis data: GeoTIFF sebagai satu-satunya format file, raster di luar basis
+        data dimatikan, dan di Windows path data GDAL;
+      - empat skema kosong, `ref`, `raw`, `idx` dan `out`;
+      - `config.yml` dan fungsi `connect()`, yang dipakai setiap bab berikutnya untuk menjangkau basis data.
+  - n: 32
+    en: "173d6521b132"
+    id: |-
+      ## Selanjutnya
+
+      [Bab 3](03-boundaries-damage.ipynb) memuat batas administrasi Jawa ke `ref` dan
+      mengumpulkan laporan kerusakan Kementerian Pertanian ke `raw`.
+  - n: 33
+    en: "fdb5f3e70304"
+    id: |-
+      ## Referensi
+
+      - Dokumentasi PostgreSQL 18: file kata sandi, CREATE DATABASE, ALTER DATABASE, skema, template basis data (ledger L126,
+        ledger L127, ledger L133)
+      - Dokumentasi PostGIS: instalasi di Windows, Getting Started, pengaturan raster, ST_Area (ledger L16, ledger L136,
+        ledger L131, ledger L132)
+      - Dokumentasi psycopg 3: transaksi dan komposisi SQL (ledger L130)

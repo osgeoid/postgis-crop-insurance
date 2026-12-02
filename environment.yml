@@ -1,0 +1,30 @@
+# Python packages the chapters import (Chapter 2). Create an environment with:
+#   conda env create -f environment.yml        (or mamba / micromamba)
+# The chapters were run on Windows 11 in an existing conda-forge environment with the versions noted below
+# (checked 2026-12-01); they were not re-run in a fresh environment created from this file.
+# PostgreSQL and PostGIS themselves are not Python packages: Chapter 2 installs them separately.
+name: crop-insurance
+channels:
+  - conda-forge
+dependencies:
+  - python>=3.11        # tested 3.14.10
+  - psycopg             # tested 3.3.9 with libpq 18.7: talks to PostgreSQL
+  - sqlalchemy          # tested 2.1.8
+  - geoalchemy2         # tested 0.20.0
+  - geopandas           # tested 1.2.0
+  - shapely             # tested 2.2.0
+  - pyogrio             # tested 0.12.1
+  - pyproj              # tested 3.7.2
+  - rasterio            # tested 1.5.0
+  - numpy               # tested 2.5.4
+  - pandas              # tested 3.1.1
+  - pyarrow             # tested 26.0.1
+  - scipy               # tested 1.18.1
+  - matplotlib          # tested 3.11.2
+  - requests            # tested 2.34.2
+  - beautifulsoup4      # tested 4.15.0
+  - pyyaml              # tested 6.0.3
+  - jupyterlab          # tested 4.6.6
+  - ipykernel           # tested 7.4.0
+  - nbformat
+  - nbclient            # tested 0.11.0

@@ -1,0 +1,542 @@
+# Bab 3, edisi Bahasa Indonesia. Build: python tools/i18n.py build 3
+# Review: edit the `id` text; the English of each entry is in i18n/en/ch03.yml under the same n.
+# `en` is the sha1[:12] of the English block; build stops when it no longer matches.
+chapter: 3
+source: en/03-boundaries-damage.ipynb
+comments:
+  "# before numpy is imported (ledger L128)": "# sebelum numpy diimpor (ledger L128)"
+  "# The repository root, whether the notebook runs from en/, id/ or the root itself": "# Root repositori, baik notebook dijalankan dari en/, id/ maupun dari root itu sendiri"
+  "#| fig-alt: Map of Java's 119 kabupaten/kota coloured by province, with the six province borders drawn thicker and a triangle at 110 E, 7 S inside Jawa Tengah.": "#| fig-alt: Peta 119 kabupaten/kota di Jawa yang diwarnai menurut provinsi, dengan batas enam provinsi digambar lebih tebal dan segitiga di 110 BT, 7 LS di dalam Jawa Tengah."
+  "# where the page's export link points (ledger L145)": "# tujuan tautan ekspor di halaman itu (ledger L145)"
+  "# this chapter's cache of web pages": "# cache halaman web untuk bab ini"
+  "# any error (4xx, 5xx): stop": "# galat apa pun (4xx, 5xx): berhenti"
+  "# a dict, so that fetch() can update it": "# sebuah dict, agar fetch() dapat memperbaruinya"
+  "# before any request to the site": "# sebelum permintaan apa pun ke situs"
+  "# the pause counts from the end of the answer": "# jeda dihitung dari akhir jawaban"
+  "# the years the form offers (ledger L1)": "# tahun-tahun yang ditawarkan formulir (ledger L1)"
+  "# topik id and its variables, as labelled on the page": "# id topik dan variabelnya, sesuai label di halaman"
+  "# no region matched the search": "# tidak ada wilayah yang cocok dengan pencarian"
+  "# the first two cells are Kode and Wilayah": "# dua sel pertama adalah Kode dan Wilayah"
+  "# the total row of this view (ledger L5)": "# baris total pada tampilan ini (ledger L5)"
+  "# a region outside Java with a similar name": "# wilayah di luar Jawa dengan nama yang mirip"
+  "# this region and topic came from another search already": "# wilayah dan topik ini sudah didapat dari pencarian lain"
+  "#| fig-alt: Bar chart of rice area affected by drought and by flood in Java per year from 2016 to 2026; drought varies much more from year to year than flood, and 2026 is partial.": "#| fig-alt: Diagram batang luas padi yang terkena kekeringan dan banjir di Jawa per tahun dari 2016 sampai 2026; kekeringan jauh lebih bervariasi dari tahun ke tahun daripada banjir, dan 2026 belum lengkap."
+cells:
+  - n: 0
+    en: "2946837f59a2"
+    id: |-
+      ---
+      title: "Bab 3: Batas wilayah dan laporan kerusakan tanaman"
+      glance:
+        build: "ref.kabupaten dan ref.province (119 kabupaten/kota dan 6 provinsi di Jawa) serta raw.datanonkom_damage (kerusakan bulanan akibat banjir, kekeringan, dan hama per kabupaten/kota)"
+        needs: "Bab 2; koneksi internet pada eksekusi pertama; file batas wilayah 39 MB dan sekitar 540 MB halaman web untuk diunduh, disimpan terkompresi (sekitar 9 MB) di data_dir"
+        time: "Eksekusi pertama: lebih lama daripada scraping halaman yang sama oleh penulis selama 23 menit (ledger L141), sebagian besar berupa jeda sopan di antara permintaan; eksekusi berikutnya: sekitar 5 menit (checkpoint mencetak waktunya)"
+        level: "Pemula sampai menengah"
+      ---
+  - n: 1
+    en: "9a0b74c6f21e"
+    id: |-
+      # Bab 3: Batas wilayah dan laporan kerusakan tanaman
+
+      Kontrak asuransi berbasis indeks membayar per wilayah, di sini per kabupaten/kota, dan dinilai terhadap apa yang
+      terjadi di lapangan. Bab ini memasukkan keduanya ke dalam basis data. Pertama, batas kabupaten dan kota di Jawa, dengan
+      kunci, geometri yang valid, dan indeks spasial, serta enam provinsi yang dibangun darinya dengan SQL. Kemudian laporan
+      bulanan Kementerian Pertanian tentang luas padi, jagung, dan kedelai yang rusak akibat banjir, kekeringan, dan hama,
+      yang dikumpulkan dari sebuah halaman web publik, satu permintaan pada satu waktu. Laporan kerusakan ini dipakai lagi di
+      Bab 11, tempat pembayaran dibandingkan dengannya.
+  - n: 2
+    en: "23d5f400f8af"
+    id: |-
+      **Tujuan pembelajaran.** Di akhir bab ini Anda akan mampu:
+
+      - memuat layer vektor ke PostGIS dari Python dan memberi tabelnya primary key, tipe geometri, geometri yang valid, dan
+        indeks spasial;
+      - membangun layer yang lebih kasar dari layer yang lebih rinci dengan `ST_Union` dan `GROUP BY`;
+      - menemukan di mana kode BPS dan kode Kemendagri suatu kabupaten/kota berbeda, dan melakukan join pada kode yang
+        dipakai data Anda;
+      - mengumpulkan tabel dari halaman web dengan sopan: membaca robots.txt, menyimpan setiap respons di cache, mengirim
+        satu permintaan pada satu waktu;
+      - menyimpan "tidak ada catatan", "nol", dan "belum dilaporkan" sehingga kueri berikutnya dapat membedakannya.
+  - n: 3
+    en: "ce3868a2fb01"
+    id: |-
+      **Sebelum menjalankan** bab ini:
+
+      - selesaikan [Bab 2](02-setup.ipynb): basis data, ekstensi dan skemanya, serta `config.yml`;
+      - isi `data_dir` di `config.yml` dengan folder di komputer Anda yang memiliki ruang kosong sekitar 50 MB, di luar
+        folder yang disinkronkan layanan cloud (OneDrive, Dropbox). Nilai yang disertakan, `E:/temp/pgci`, adalah milik
+        penulis;
+      - pastikan Anda daring pada eksekusi pertama. Eksekusi ini mengunduh file batas wilayah dan sekitar 200 halaman web.
+        Halaman-halaman itu datang satu per satu dengan jeda di antaranya, sehingga waktunya lebih lama daripada 23 menit
+        yang dibutuhkan scraping halaman yang sama oleh penulis (ledger L141). Anda dapat menghentikan sel (Kernel,
+        Interrupt) dan menjalankannya lagi kapan saja: halaman yang sudah tersimpan tidak diminta lagi.
+
+      Jika situs kerusakan tidak dapat dijangkau atau menolak permintaan, Anda tetap dapat melanjutkan: `ref.kabupaten` dan
+      `ref.province` dibangun sebelum scraping dimulai, dan hanya Bab 11 yang memakai tabel kerusakan.
+  - n: 4
+    en: "a6d8fa2ae5bb"
+    id: |-
+      ## 1. Persiapan
+
+      Sel persiapan membaca `config.yml`, memeriksa bahwa drive untuk `data_dir` ada, mendefinisikan `connect()` seperti di
+      Bab 2, dan mencetak versi PostGIS. Sel ini juga membuat `ENGINE`, jalan kedua ke basis data yang sama: geopandas
+      membaca dan menulis tabel PostGIS melalui engine SQLAlchemy, bukan koneksi psycopg. Keduanya masuk dengan file kata
+      sandi dari Bab 2.
+  - n: 6
+    en: "3c04847ff30a"
+    id: |-
+      ## 2. Unit administrasi dan kodenya
+
+      Jawa memiliki enam provinsi. Setiap provinsi terbagi atas kabupaten dan kota, yang bersama-sama disebut
+      kabupaten/kota, dan dibagi lagi menjadi kecamatan. Dalam seri ini unit pertanggungan adalah kabupaten/kota, tingkat
+      paling rinci tempat laporan kerusakan tersedia (ledger L1).
+
+      Dua lembaga pemerintah memberi nomor pada unit-unit ini. Badan Pusat Statistik (BPS) memberi nomor wilayah yang
+      dipakainya untuk statistik, dan Kementerian Dalam Negeri (Kemendagri) memberi nomor wilayah administrasi; BPS
+      menerbitkan hubungan antara keduanya (ledger L138). Di Jawa kedua kode sama untuk 114 dari 119 kabupaten/kota; di
+      luar Jawa keduanya lebih sering berbeda (ledger L142). Laporan kerusakan memakai kode BPS (ledger L8), sehingga kode
+      BPS menjadi kunci setiap tabel dalam seri ini.
+
+      Batas wilayahnya berasal dari Badan Informasi Geospasial (BIG), lembaga pemetaan Indonesia, bertanggal 2022 dalam
+      metadata file (ledger L139). File yang diunduh bab ini adalah layer tersebut yang dipotong ke enam provinsi di Jawa,
+      dengan kedua kode ditambahkan untuk seri ini dan nilai ketinggian (Z) pada verteksnya dibuang (ledger L139). BIG
+      menampilkan layer ini di portal geoservices-nya, yang tidak mencantumkan ketentuan penggunaan untuknya (ledger L137).
+  - n: 7
+    en: "0280b253c5dd"
+    id: |-
+      ## 3. Mengambil file batas wilayah
+
+      Sel berikut mengunduh file yang disebut dalam `config.yml` jika file itu belum ada di `data_dir`, lalu membandingkan
+      checksum SHA-256-nya dengan yang tercantum di `config.yml`. Checksum adalah sidik jari dari byte-byte sebuah file:
+      jika unduhan terpotong atau filenya berubah, checksum tidak lagi cocok. GeoParquet, format file ini, menyimpan tabel
+      dengan kolom geometri dalam bentuk ringkas dan bertipe yang dapat dibaca geopandas dengan satu panggilan.
+  - n: 9
+    en: "104d13670453"
+    id: |-
+      **Periksa sebelum lanjut.** Layer ini dalam EPSG:4326 (bujur dan lintang). Setiap baris memiliki kode dan nama
+      provinsi, `code` BPS, `name`, `type`, dan kode Kemendagri. Dua hal sudah terlihat dalam delapan baris ini. Jakarta
+      Selatan bernomor 3171 untuk BPS dan 3174 untuk Kemendagri: bagian 5 kembali membahasnya. Dan dua baris pertama
+      berkode 0 tanpa nama, sehingga 121 fitur bukan berarti 121 kabupaten/kota. Sel berikut menampilkan baris-baris yang
+      tidak mungkin merupakan kabupaten/kota.
+  - n: 11
+    en: "9e4b2eaecffc"
+    id: |-
+      Dua fitur berkode 0 tanpa nama atau tipe: potongan kecil yang tersisa di layer sumber, bukan kabupaten/kota. Keduanya
+      dimuat ke salinan mentah di bawah dan tidak dimasukkan ke `ref.kabupaten`, sehingga tersisa 119. (Luas di sini
+      dihitung dalam EPSG:6933, proyeksi luas-sama, hanya untuk menunjukkan ukurannya; luas di dalam basis data berasal dari
+      `geography`, seperti di Bab 2.)
+  - n: 12
+    en: "fae87a9ffdb7"
+    id: |-
+      ## 4. Memuat kabupaten/kota ke PostGIS
+
+      Pemuatan dilakukan dalam dua langkah, dan pola ini berulang di sepanjang seri:
+
+      1. **raw**: file apa adanya saat diterima, ditulis oleh `to_postgis` milik geopandas ke `raw.boundary_kabupaten`.
+         Tidak ada yang bergantung pada tabel ini, jadi tabel ini cukup diganti pada setiap eksekusi.
+      2. **ref**: tabel yang dirancang dengan SQL dan diisi dari salinan mentah.
+
+      Langkah raw lebih dulu.
+  - n: 14
+    en: "6c61007d0edd"
+    id: |-
+      Sebelum merancang `ref.kabupaten`, periksa geometrinya. Poligon yang sisi-sisinya saling memotong disebut
+      *tidak valid*, dan banyak fungsi PostGIS mengandaikan masukan yang valid: pada bentuk yang tidak valid fungsi itu dapat
+      memberi jawaban yang salah atau galat
+      ([manual PostGIS, validasi geometri](https://postgis.net/docs/using_postgis_dbmanagement.html)). `ST_IsValid` menguji
+      sebuah bentuk dan `ST_IsValidReason` menyebutkan apa yang salah. Sumbernya memiliki satu fitur tidak valid di antara
+      fitur-fitur yang berkode (ledger L139).
+  - n: 16
+    en: "6466efc8e534"
+    id: |-
+      Sekarang `ref.kabupaten`. Rancangannya yang melakukan pemeriksaan:
+
+      - **primary key** pada kode BPS: tidak ada kode yang boleh muncul dua kali, dan tabel lain dapat merujuk kepadanya;
+      - kolom geometri bertipe, `geometry(MultiPolygon, 4326)`: PostGIS menolak tipe geometri atau sistem koordinat lain
+        di dalamnya ([manual PostGIS, kolom geometri](https://postgis.net/docs/using_postgis_dbmanagement.html)).
+        `ST_Multi` mengubah poligon tunggal menjadi multipoligon satu bagian;
+      - geometri yang valid: `ST_MakeValid` memperbaiki satu geometri yang tidak valid, dan `ST_CollectionExtract(..., 3)`
+        hanya mempertahankan bagian poligon dari hasil perbaikan;
+      - **indeks GiST** pada geometri, indeks spasial yang membuat PostGIS dapat menemukan bentuk kandidat melalui kotak
+        pembatasnya, bukan dengan menguji setiap baris;
+      - `NOT NULL` pada `name` dan `type`: jika dua potongan tanpa nama lolos dari `WHERE`, insert akan gagal.
+
+      Kolom `type` dipertahankan seperti di sumbernya: Kabupaten, Kota, Kota Administrasi, dan satu kali "Kabupaten
+      Administr*" (Kepulauan Seribu), nilai yang terpotong pada 20 karakter sesuai panjang kolom di file sumber (ledger
+      L139).
+
+      Tiga pernyataan lagi menyelesaikan tabel ini. `COMMENT ON TABLE` menyimpan deskripsi di dalam basis data
+      (`obj_description('ref.kabupaten'::regclass)` membacanya kembali). `ANALYZE` mengumpulkan statistik yang dipakai
+      planner PostgreSQL untuk memilih cara menjalankan kueri. Dan `to_regclass('ref.kabupaten')` mengembalikan NULL bila
+      tabel belum ada: jika tabel sudah ada, misalnya pada eksekusi kedua, sel membiarkannya apa adanya. Semua yang ada di
+      dalam `with connect() as conn:` adalah satu transaksi (Bab 2), sehingga kegagalan tidak meninggalkan tabel yang
+      setengah terisi.
+  - n: 18
+    en: "adac2b30eac1"
+    id: |-
+      Sekarang provinsi. Alih-alih memuat file kedua, sel berikut meleburkan kabupaten/kota setiap provinsi menjadi satu
+      bentuk: `ST_Union` adalah fungsi agregat, seperti `sum`, sehingga dengan `GROUP BY province_code` fungsi itu
+      menggabungkan semua bentuk dalam satu provinsi dan menghapus batas bersama di antaranya. Dalam data sumber setiap
+      provinsi adalah gabungan semua potongannya (ledger L139); karena dua potongan tanpa nama tidak disertakan, Jawa Timur
+      menjadi sekitar 98 ha lebih kecil daripada di sumbernya (ledger L144).
+  - n: 20
+    en: "89d6ff334c5b"
+    id: |-
+      **Foreign key** mengikat setiap kabupaten/kota ke provinsi yang ada: PostgreSQL kemudian menolak kode provinsi di
+      `ref.kabupaten` yang tidak dimiliki `ref.province`. Sel ini menambahkannya hanya jika `ref.kabupaten` belum
+      memilikinya; tabel sistem `pg_constraint` mendaftar constraint sebuah tabel (`contype = 'f'` menandai foreign key).
+  - n: 22
+    en: "3963655dac2a"
+    id: |-
+      **Periksa sebelum lanjut.** Tiga pemeriksaan: jumlah per provinsi, luas, dan validitas. Luas berasal dari
+      `geography`, pada sferoid, dalam hektare. Luas setiap provinsi seharusnya sama dengan jumlah luas kabupaten/kotanya,
+      sampai pembulatan, karena yang satu dibuat dari yang lain.
+
+      Kueri ini memperkenalkan perangkat SQL yang dipakai di sepanjang seri. `count(*) FILTER (WHERE ...)` hanya menghitung
+      baris yang memenuhi suatu syarat, sehingga satu kali lintasan memberi beberapa hitungan; `bool_and` bernilai true bila
+      suatu syarat berlaku untuk setiap baris dalam satu kelompok; `ILIKE` adalah `LIKE` yang tidak membedakan huruf besar
+      dan kecil. Kabupaten/kota diagregasi per provinsi lebih dulu, lalu di-join ke provinsi, sehingga bentuk besar setiap
+      provinsi diukur sekali saja.
+  - n: 24
+    en: "f34541f7f9da"
+    id: |-
+      Titik yang kabupatennya sudah Anda ketahui menjadi pemeriksaan kedua: 110 BT, 7 LS terletak di Kab. Batang (ledger
+      L134). `EXPLAIN` menunjukkan cara PostgreSQL menjalankan kueri tanpa mengubah apa pun: dengan indeks GiST, PostgreSQL
+      lebih dulu mencari bentuk-bentuk yang kotak pembatasnya memuat titik itu (`&&`), lalu menjalankan uji `ST_Intersects`
+      yang tepat hanya pada bentuk-bentuk tersebut.
+  - n: 26
+    en: "b96cd8865ba0"
+    id: |-
+      Peta adalah pemeriksaan cepat bahwa tidak ada yang hilang atau salah tempat. Khusus untuk menggambar, kueri ini
+      menyederhanakan bentuk dengan `ST_CoverageSimplify`, yang membuang verteks yang berjarak kurang dari 0,005 derajat
+      (sekitar 550 m di sini, ledger L146) dari garis yang disederhanakan. Berbeda dengan menyederhanakan setiap bentuk
+      sendiri-sendiri, fungsi ini memperlakukan kabupaten/kota sebagai satu coverage, sehingga wilayah yang bertetangga
+      tetap berbagi batas tanpa celah; `OVER ()` menjadikannya window function atas semua baris sekaligus. Sel ini mencetak seberapa jauh ukuran data gambarnya menyusut.
+  - n: 28
+    en: "a19a339ed81a"
+    id: |-
+      **Periksa sebelum lanjut.** Peta yang benar menampilkan Jawa dari Banten di barat sampai Jawa Timur di timur, dengan
+      Madura dan pulau-pulau kecil Jawa Timur di provinsi itu, Kepulauan Seribu sebagai bintik-bintik di utara Jakarta,
+      tanpa celah di antara wilayah yang bertetangga, dan segitiga di dalam Jawa Tengah.
+  - n: 29
+    en: "250e91e508cc"
+    id: |-
+      ## 5. Di mana kedua sistem kode berbeda
+
+      Kueri berikut menampilkan kabupaten/kota yang kode BPS dan kode Kemendagrinya berbeda. Jika Anda melakukan join
+      laporan kerusakan pada kode yang salah, baris-baris ini akan mendapat angka kota lain tanpa galat apa pun.
+  - n: 31
+    en: "693f12cab814"
+    id: |-
+      Lima kota di DKI Jakarta memakai himpunan kode yang sama dalam kedua sistem, tetapi dengan urutan yang berbeda (ledger
+      L25). Di bagian lain Jawa kedua kode sama, sehingga join pada kode yang salah akan tampak benar untuk 114 wilayah dan
+      diam-diam menukar kelima kota ini.
+
+      Untuk bagian lain Indonesia, mulailah dari layer BIG (ledger L137) dan ambil kode BPS dari tabel relasi BPS (ledger
+      L138). Kecamatan tidak dipakai dalam seri ini: layer kecamatan BIG tidak memuat kode BPS (ledger L142), dan tidak ada
+      bab berikutnya yang membutuhkannya.
+  - n: 32
+    en: "d84e9c598e7c"
+    id: |-
+      ## 6. Laporan kerusakan
+
+      Kementerian Pertanian menerbitkan laporan kerusakan bulanan di basis data nonkomoditasnya, datanonkom, pada halaman
+      "Data Iklim Pertanian", <https://datanonkom.pertanian.go.id/master/iklim/data> (ledger L1). Halaman ini memiliki dua
+      topik: **DPI**, dampak perubahan iklim, yaitu kerusakan akibat banjir dan kekeringan pada padi, jagung, dan kedelai,
+      dan **OPT**, kerusakan akibat organisme pengganggu tumbuhan utama (ledger L1). Setiap nilai adalah luas dalam hektare
+      per kabupaten/kota dan bulan, dalam dua kelas: **terkena** dan **puso** (gagal panen) (ledger L1). Bulan 13 di halaman
+      itu adalah total setahun, Setahun. Ini adalah laporan yang dihimpun oleh kementerian; cara pengumpulannya tidak
+      dijelaskan di halaman itu, dan seri ini memperlakukannya sebagai satu sinyal kerugian yang independen, dengan
+      galatnya sendiri.
+
+      Buka halaman itu di peramban Anda sebelum melanjutkan: pilih satu topik, beberapa tahun, dan Kabupaten/Kota, lihat
+      tabelnya, dan perhatikan bilah alamat. Setiap pilihan dalam formulir menjadi parameter di URL; bagian 9 membangun URL
+      yang sama dengan Python.
+
+      Tiga fakta menentukan cara bab ini mengumpulkan data:
+
+      - tabel data merupakan bagian dari halaman HTML itu sendiri; tidak ada permintaan data terpisah yang dapat dipakai
+        ulang (ledger L9);
+      - halaman itu memiliki tautan ekspor, tetapi robots.txt situs itu melarangnya untuk alat otomatis, sementara halaman
+        data diizinkan (ledger L3, ledger L145);
+      - tidak ada lisensi atau ketentuan penggunaan yang tercantum di halaman data (ledger L7).
+
+      Karena itu bab ini membaca halaman HTML, perlahan, menyimpan setiap respons di cache sehingga tidak ada halaman yang
+      diminta dua kali, dan menyimpan hasilnya hanya di basis data Anda sendiri. Bab ini menampilkan nilai satu kabupaten dan
+      total Jawa untuk mengajarkan pemeriksaannya; jangan menerbitkan tabel yang dikumpulkan itu sendiri sampai ketentuan
+      penggunaannya diketahui.
+  - n: 33
+    en: "f8c0960fd80b"
+    id: |-
+      ## 7. Bertanya dulu: robots.txt
+
+      robots.txt sebuah situs menyatakan path mana yang boleh diambil oleh klien otomatis. RFC 9309, standarnya,
+      membolehkan sebuah aturan memuat `*` (karakter apa saja), dan bila beberapa aturan cocok dengan sebuah path, aturan
+      terpanjang yang berlaku. Standar ini juga membolehkan klien menyimpan salinannya sampai 24 jam (ledger L140).
+
+      Server web menjawab setiap permintaan dengan kode status: 200 berarti OK, kode 4xx (404 tidak ditemukan, 403
+      dilarang, 429 terlalu banyak permintaan) berarti permintaan ditolak, dan kode 5xx berarti server gagal. RFC 9309
+      menyatakan bahwa jika robots.txt menjawab dengan kode 5xx, klien harus menganggap semuanya dilarang (ledger L140).
+      Fungsi di bawah berhenti pada galat apa pun, yang lebih ketat.
+
+      `robot_rules` membaca aturan dengan `urllib.robotparser` milik Python, dan mengambil robots.txt lagi hanya bila salinan
+      tersimpannya lebih tua dari `max_age_h` jam. Sel ini menampilkan salinan tersimpan jika ada; fungsi pengambil di bagian
+      8 memeriksa lagi, dengan batas 24 jam, sebelum setiap permintaan yang benar-benar dikirimnya. Karena itu eksekusi yang
+      menemukan semua halaman di cache dapat berjalan secara luring.
+  - n: 35
+    en: "d35298e3a640"
+    id: |-
+      **Periksa sebelum lanjut.** Halaman data hanya cocok dengan `Allow: /`, jadi halaman itu diizinkan. Path ekspor cocok
+      dengan `Allow: /` dan juga dengan `Disallow: /*/export`, dengan `*` mewakili `master/iklim/data`; aturan disallow lebih
+      panjang, sehingga aturan itulah yang berlaku. Dokumentasi Python tidak menyebutkan apakah `robotparser` menangani `*`
+      (ledger L140), dan itulah sebabnya `robot_rules` menguji path ekspor alih-alih memercayai parser. Tidak ada baris
+      `Crawl-delay`, sehingga jeda di antara permintaan di bawah adalah pilihan seri ini, bukan aturan situs.
+  - n: 36
+    en: "7c481be6f4b9"
+    id: |-
+      ## 8. Pengambil yang sopan
+
+      Setiap permintaan halaman dalam bab ini melewati satu fungsi, `fetch`. Fungsi ini
+
+      - mencari di cache lebih dulu. Kunci cache adalah sidik jari dari parameter permintaan, sehingga pertanyaan yang sama
+        tidak pernah dikirim dua kali. Setiap halaman disimpan terkompresi, di samping file JSON kecil berisi URL, waktu akses
+        dalam UTC, status HTTP, dan ukurannya;
+      - memeriksa robots.txt (bagian 7) sebelum mengakses jaringan;
+      - menunggu `DELAY_S` detik setelah setiap jawaban sebelum permintaan berikutnya, dan mengirim satu permintaan pada satu
+        waktu;
+      - menyebutkan identitasnya di header User-Agent, dengan tautan ke tutorial ini, sehingga pengelola situs dapat melihat
+        apa ini. "Mozilla/5.0 (compatible; ...)" adalah bentuk yang lazim untuk klien otomatis;
+      - pada 429 (terlalu banyak permintaan) atau galat server 5xx, menunggu (selama yang diminta header `Retry-After` dari
+        server, jika server mengirimnya) lalu mencoba lagi, sampai lima kali percobaan seluruhnya;
+      - berhenti pada 403 (dilarang): situs menolak permintaan otomatis (situs ini dilayani melalui Cloudflare, layanan di
+        depan situs yang dapat memblokir lalu lintas otomatis, ledger L9), dan jawaban yang sopan adalah berhenti, bukan
+        mengakalinya;
+      - menolak menyimpan di cache jawaban yang bukan halaman data, seperti halaman verifikasi (*challenge*) atau pemeliharaan, sehingga
+        jawaban yang buruk tidak dapat merusak eksekusi berikutnya.
+
+      `STATE` menghitung permintaan yang dikirim dan halaman yang dibaca dari cache.
+  - n: 38
+    en: "b09f07c77845"
+    id: |-
+      ## 9. Satu kabupaten lebih dulu
+
+      Formulir halaman menjadi parameter URL: topik (`topik`), tampilan tabel (`tampilan=2`, yang juga menambahkan baris
+      total INDONESIA, ledger L5), tingkat wilayah (`vertikal=3`, kabupaten/kota), pencarian nama (`q`), dan daftar tahun,
+      variabel, kelas, dan bulan (ledger L1). Satu permintaan boleh meminta banyak dari masing-masing, dan tabel mengulang
+      kolomnya untuk setiap kombinasi (ledger L5). Jadi satu permintaan per wilayah dan topik, dengan setiap tahun yang
+      ditawarkan formulir (2002 sampai 2026), setiap variabel, kedua kelas, dan ke-13 bulan, mengumpulkan seluruh catatan
+      wilayah itu.
+
+      Parameter berupa daftar pasangan, bukan dictionary, karena nama seperti `tahun[]` berulang: `requests` mengubah setiap
+      pasangan menjadi satu `name=value` di URL.
+
+      Pencarian `q` mencocokkan bagian dari nama wilayah, bukan kode (ledger L4, ledger L145), dan tabel menampilkan paling
+      banyak 200 wilayah (ledger L4). `search_term` membuang "Kota" dan "Kabupaten" dari sebuah nama, sehingga "Kota Blitar"
+      mencari "Blitar", yang menemukan Kab. Blitar dan Kota Blitar sekaligus.
+
+      Mulailah dengan satu wilayah, Kab. Indramayu di Jawa Barat, dan topik DPI. Pada eksekusi pertama sel ini mengirim satu
+      permintaan; setelahnya halaman diambil dari cache.
+  - n: 40
+    en: "4495c237fb18"
+    id: |-
+      Tabel HTML adalah elemen `<table>` dengan bagian header, `<thead>`, dan badan, `<tbody>`. Keduanya berisi baris,
+      `<tr>`, yang terdiri atas sel, `<th>` atau `<td>`. Sel dengan `colspan="26"` mencakup 26 kolom di bawahnya.
+      BeautifulSoup membaca HTML menjadi pohon yang dapat ditelusuri Python; di situs ini tabel data berada di dalam elemen
+      `<main>` halaman.
+
+      Tabel ini memiliki empat baris header: variabel, tahun, bulan, dan kelas. Sel di bawah menjabarkan setiap baris
+      header menjadi satu label per kolom dan mencetak beberapa yang pertama, sehingga Anda dapat membaca label sebuah kolom
+      dari atas ke bawah.
+  - n: 42
+    en: "c0897d9e8177"
+    id: |-
+      Jadi kolom 1 adalah Banjir Padi, 2002, Januari, Terkena; kolom 2 sama tetapi dengan Puso; dan seterusnya. Setiap
+      baris badan adalah satu wilayah: kodenya, namanya, lalu satu nilai per kolom. Di halaman itu, "-" berarti tidak ada
+      catatan, dan "0.00" berarti nol hektare atau bulan yang belum dilaporkan (bagian 12). `parse` mengubah "-" menjadi
+      `None`, yang menjadi NULL di basis data, dan melewati baris total INDONESIA. Fungsi ini juga membaca tanggal yang
+      dicetak halaman setelah "Data update per tanggal"; tanggal itu bergantung pada tahun yang diminta (ledger L2), dan
+      setiap permintaan di sini menyertakan 2026.
+  - n: 44
+    en: "2bb3d7a4a2a9"
+    id: |-
+      **Periksa sebelum lanjut.** Satu wilayah dan satu topik memberi 25 tahun x 6 variabel x 13 bulan x 2 kelas = 3.900
+      nilai. Tabelnya adalah Kekeringan Padi, Setahun, untuk Kab. Indramayu. Bandingkan dengan nilai yang dibaca di peramban
+      pada hari pengumpulan (ledger L6): tidak ada catatan pada 2015, dan terkena / puso sebesar 20.136,50 / 13.653,00 ha
+      pada 2019, 2.085,00 / 566,00 pada 2020, 9.762,00 / 3.018,00 pada 2023, dan 173,00 / 0,00 pada 2025. Anda dapat
+      memeriksanya sendiri dengan URL di ledger L6. Angka Anda bisa berbeda jika kementerian telah merevisi laporannya sejak
+      itu; waktu akses yang dicetak di atas menunjukkan versi mana yang Anda miliki.
+  - n: 45
+    en: "bc7afe1ba094"
+    id: |-
+      ## 10. Seluruh Jawa
+
+      Perulangan di bawah menjalankan permintaan yang sama untuk setiap istilah pencarian dan kedua topik: sekitar 200
+      halaman. Dengan cache yang kosong, ini memakan waktu cukup lama. Scraping 200 halaman yang sama oleh penulis, dengan
+      `scripts/scrape_datanonkom.py` dan jeda 5 detik yang sama yang dihitung dari awal setiap permintaan, memakan waktu 23
+      menit untuk 536 MB HTML (ledger L141); `fetch` memberi jeda setelah setiap jawaban, jadi perkirakan waktu yang sedikit
+      lebih lama. Baris kemajuan muncul setiap 10 halaman. Menghentikan lalu menjalankan ulang sel ini aman: halaman yang
+      sudah tersimpan tidak diminta lagi.
+
+      Sebuah pencarian dapat menemukan wilayah di luar Jawa dengan nama yang mirip, sehingga baris hanya dipertahankan untuk kode
+      yang ada di `ref.kabupaten`, dan setiap wilayah dan topik diambil dari pencarian pertama yang menemukannya. Dua kolom
+      ditambahkan pada setiap nilai: `after_update`, bernilai true untuk bulan yang dimulai setelah tanggal pembaruan halaman
+      (dan untuk total Setahun tahun itu, yang belum lengkap), serta waktu akses halaman.
+
+      Jika `raw.datanonkom_damage` sudah ada, sel ini melewati perulangan, karena sel berikutnya toh tidak akan memuat
+      barisnya.
+  - n: 47
+    en: "f4a6b1e7ef38"
+    id: |-
+      **Periksa sebelum lanjut.** Hasil yang benar menemukan ke-119 wilayah untuk kedua topik, tanpa ada yang hilang.
+      Setiap wilayah memiliki 3.900 nilai DPI (bagian 9) dan 1.950 nilai OPT (3 variabel, bukan 6), seluruhnya 5.850,
+      sehingga Jawa menghasilkan 119 x 5.850 = 696.150 nilai. Pada eksekusi dengan cache penuh, `sent` tetap 0.
+  - n: 48
+    en: "f372be74545b"
+    id: |-
+      ## 11. Masuk ke basis data
+
+      Tabel ini menyimpan data apa adanya saat diterima: satu baris per wilayah, topik, variabel, tahun, bulan, dan kelas.
+      Rancangannya yang melakukan pemeriksaan:
+
+      - **primary key** atas keenam kolom itu menolak nilai ganda;
+      - **foreign key** pada `code` merujuk ke `ref.kabupaten`: perulangan tadi sudah hanya menyimpan kode yang ada di tabel
+        itu, dan foreign key memastikan tidak ada insert berikutnya yang dapat menambahkan wilayah di luar ke-119 wilayah;
+      - constraint `CHECK` membatasi id pada nilai yang dipakai halaman itu (ledger L1), bulan pada 1 sampai 13, dan luas pada
+        nol atau lebih;
+      - `ha` boleh NULL, untuk "-" di halaman.
+
+      `COPY` adalah pemuat massal PostgreSQL, yang disarankan manual PostgreSQL alih-alih banyak `INSERT` tunggal untuk
+      memuat banyak baris ([Populating a database](https://www.postgresql.org/docs/18/populate.html)); psycopg mengisinya
+      baris demi baris dari Python dan mengubah `None` menjadi NULL.
+  - n: 50
+    en: "7150676bcf83"
+    id: |-
+      ## 12. Tidak ada catatan, nol, dan belum dilaporkan
+
+      Tiga situasi yang berbeda tampak serupa dalam tabel yang dibuat sembarangan:
+
+      - **tidak ada catatan** ("-", NULL): basis data sama sekali tidak memiliki nilai untuk tahun itu;
+      - **nol** (0.00): laporan bahwa tidak ada luas yang rusak;
+      - **belum dilaporkan**: bulan yang belum diisi kementerian, yang juga ditampilkan halaman sebagai 0.00.
+
+      Jika ketiganya menjadi 0, rata-rata kerusakan antartahun akan menghitung tahun tanpa data sebagai tahun tanpa
+      kerusakan. Kueri pertama menunjukkan, per topik, tahun mana yang memiliki nilai dan bagaimana sel bulanan terbagi.
+      `(ha = 0)::int` mengubah true dan false menjadi 1 dan 0, sehingga rata-ratanya adalah proporsi nol.
+  - n: 52
+    en: "d4bb711b0eaf"
+    id: |-
+      **Periksa sebelum lanjut.** OPT (topik 2) memiliki nilai sejak 2022 dan DPI (topik 3) sejak 2016; setiap tahun
+      sebelumnya bernilai NULL, untuk setiap wilayah (ledger L18). Jadi "-" menandai tahun-tahun sebelum basis data dimulai,
+      bukan laporan yang hilang, dan analisis kerusakan akibat kekeringan hanya memiliki tahun-tahun sejak 2016. Di dalam
+      tahun-tahun yang memiliki nilai, sebagian besar sel bulanan bernilai 0.00, sekitar tiga perempat untuk hama dan lebih
+      dari sembilan per sepuluh untuk banjir dan kekeringan (ledger L19): kerusakan dilaporkan pada sedikit bulan saja.
+
+      Kueri berikutnya melihat ujung catatan: tanggal pembaruan yang dicetak halaman, dan isi bulan-bulan terakhir.
+  - n: 54
+    en: "0c3137bd8bb8"
+    id: |-
+      **Periksa sebelum lanjut.** Halaman-halaman itu menyatakan diperbarui pada 27 November 2026. Desember 2026 bernilai
+      0.00 di setiap sel, dan `after_update` menandainya: itulah contoh nyata dari "belum dilaporkan", dan tanpa penanda itu
+      nol-nol tersebut akan terbaca sebagai bulan tanpa kerusakan. November 2026 memuat tanggal pembaruan, jadi ditandai
+      false tetapi mungkin masih belum lengkap: bulan, dan tahun, yang memuat tanggal pembaruan belum lengkap. Bab 11
+      memperlakukan musim yang berakhir dekat tanggal ini sebagai sementara.
+
+      Dua pemeriksaan lagi atas tabel terhadap dirinya sendiri. Setahun seharusnya sama dengan jumlah kedua belas bulan. Dan
+      puso (gagal panen) diharapkan tidak melebihi terkena pada bulan yang sama; definisi resmi kementerian untuk kedua kelas
+      itu belum bersumber dalam seri ini. Kueri ini memakai CTE (`WITH m AS (...)`), subkueri yang diberi nama, dan
+      melakukan join tabel dengan dirinya sendiri (`USING (...)` mendaftar kolom yang harus sama di kedua sisi), sehingga
+      terkena dan puso pada bulan yang sama berada dalam satu baris.
+  - n: 56
+    en: "f4af679f1714"
+    id: |-
+      **Periksa sebelum lanjut.** Satu kelompok adalah satu wilayah, variabel, kelas, dan tahun. Pada setiap kelompok yang
+      memiliki nilai, Setahun dan bulan-bulannya sama-sama ada atau sama-sama tidak ada (`one_side_missing` 0), dan
+      keduanya cocok dalam selisih beberapa perseratus hektare, akibat pembulatan nilai dua desimal (ledger L20). Puso
+      melebihi terkena hanya pada segelintir bulan yang memiliki keduanya. Seri ini menyimpan nilai-nilai ini sebagaimana
+      diterbitkan dan memeriksa jendela yang dipakainya di Bab 11.
+
+      Terakhir, sekilas tentang apa yang akan dipakai Bab 11: luas padi yang terkena kekeringan dan banjir di Jawa, per
+      tahun, dari nilai bulanan. `HAVING count(ha) > 0` hanya menyimpan tahun yang memiliki setidaknya satu nilai, sehingga
+      tahun-tahun tanpa catatan sebelum 2016 tidak ikut.
+  - n: 58
+    en: "28dc8a161b10"
+    id: |-
+      **Periksa sebelum lanjut.** Kerusakan akibat kekeringan berfluktuasi jauh lebih besar dari tahun ke tahun daripada
+      kerusakan akibat banjir, dengan beberapa tahun yang besar. Pada tahun-tahun itulah indeks kekeringan seharusnya
+      membayar; Bab 11 menguji apakah memang demikian. 2026, tahun tanggal pembaruan, belum lengkap.
+  - n: 59
+    en: "42af41347c47"
+    id: |-
+      ## Checkpoint
+
+      Sel di bawah memeriksa, dalam sesi baru, apa yang diandalkan bab-bab berikutnya:
+
+      - 119 kabupaten/kota (ledger L8) dengan geometri `MultiPolygon` yang valid dalam EPSG:4326, indeks GiST, dan foreign
+        key ke 6 provinsi;
+      - tabel kerusakan dengan foreign key ke `ref.kabupaten`, lengkap untuk setiap wilayah (kedua topik, masing-masing 5.850
+        nilai: 25 tahun x 13 bulan x 2 kelas x 9 variabel), yang NULL-nya hanya mengisi tahun-tahun utuh.
+
+      Sel ini hanya bergantung pada sel persiapan.
+  - n: 61
+    en: "09365e0ade80"
+    id: |-
+      ## Pemecahan masalah
+
+      | Gejala | Penyebab | Perbaikan |
+      |---|---|---|
+      | `data_dir is ..., on a drive this computer does not have` | `config.yml` masih berisi folder milik penulis | isi `data_dir` dengan folder di komputer Anda, di luar OneDrive atau Dropbox |
+      | `404` saat mengunduh file batas wilayah | file tidak ada di URL dalam `config.yml` | periksa `boundaries.url` terhadap halaman rilis repositori |
+      | `checksum ... does not match config.yml` | unduhan terpotong, atau file telah diganti | hapus file di `data_dir/boundaries` lalu jalankan sel itu lagi |
+      | `... already exists: left as it is`, tetapi Anda ingin memuat ulang | sel-sel ini tidak pernah menghapus tabel yang mungkin dipakai bab berikutnya | sebelum Bab 4 dibangun di atasnya, jalankan `with connect() as conn: conn.execute("DROP TABLE raw.datanonkom_damage, ref.kabupaten, ref.province")` di sel baru, lalu jalankan bab ini lagi |
+      | `ConnectionError` di bagian 7 atau 8 | tidak ada internet, padahal sebuah halaman atau robots.txt yang baru diperlukan | sambungkan ke internet; halaman yang sudah tersimpan tidak diminta lagi |
+      | `robots.txt does not allow the data page` | situs telah mengubah aturannya | berhenti: jangan kumpulkan datanya |
+      | `this parser allows the export path ...` | `robotparser` di Python Anda tidak menerapkan aturan `*` dari RFC 9309 | `fetch` hanya meminta halaman data, yang diizinkan aturan; untuk memastikan, baca sendiri aturan yang dicetak, lalu hapus uji ekspor dari `robot_rules` |
+      | `HTTP 403: the site is refusing automated requests` | perlindungan situs memblokir skrip (ledger L9) | berhenti dan coba di hari lain; jangan mengakalinya. Bab 4 sampai 10 tidak membutuhkan tabel kerusakan |
+      | `the answer is not the data page` | situs mengirim halaman verifikasi (*challenge*) atau pemeliharaan | tunggu dan jalankan lagi nanti; tidak ada yang disimpan di cache |
+      | `expected 4 header rows` atau `header rows of different widths` | tata letak halaman telah berubah | parser perlu diperbarui; halaman yang sudah tersimpan tetap dapat dipakai |
+      | `regions not found on the site` | nama sebuah wilayah di situs berbeda dari file batas wilayah | cari wilayah itu di situs secara manual dan sesuaikan `search_term` |
+      | angka Anda berbeda dari halaman ini | kementerian merevisi dan memperluas laporannya | bandingkan `accessed_utc` dan `source_update`; keduanya disimpan bersama setiap nilai |
+  - n: 62
+    en: "67792f7772d6"
+    id: |-
+      ## Ringkasan
+
+      Sekarang Anda memiliki:
+
+      - `ref.kabupaten`: 119 kabupaten/kota di Jawa dengan kode BPS dan Kemendagri, geometri `MultiPolygon` yang valid dalam
+        EPSG:4326, dan indeks GiST. Bab 5 dan setiap bab berikutnya memakai `code`-nya sebagai kunci tabel;
+      - `ref.province`: 6 provinsi, dibangun dari kabupaten/kota dengan `ST_Union`, dipakai untuk mengelompokkan hasil per
+        provinsi;
+      - `raw.datanonkom_damage`: kerusakan bulanan akibat banjir, kekeringan, dan hama per kabupaten/kota sebagaimana
+        diterbitkan, dengan "tidak ada catatan" sebagai NULL, tanggal pembaruan halaman, dan waktu akses setiap nilai. Bab
+        11 membandingkan pembayaran dengannya;
+      - di `data_dir`: file batas wilayah dan cache terkompresi dari setiap halaman yang diminta, sehingga eksekusi ulang
+        tidak mengirim permintaan halaman;
+      - `raw.boundary_kabupaten`: file batas wilayah apa adanya saat diterima, yang tidak dipakai oleh apa pun.
+  - n: 63
+    en: "5c38450d0317"
+    id: |-
+      ## Selanjutnya
+
+      [Bab 4](04-rainfall-rasters.ipynb) memuat curah hujan harian Jawa dari 1981
+      sampai September 2026 (ledger L35) sebagai raster dan menjumlahkannya menjadi total sepuluh harian di dalam basis
+      data.
+  - n: 64
+    en: "cc8f770e292a"
+    id: |-
+      ## Referensi
+
+      - Badan Informasi Geospasial (2022, item peta diubah 2026). Batas Wilayah Administrasi Kab/Kota - Kel/Desa.
+        <https://geoservices.big.go.id/portal/apps/webappviewer/index.html?id=49bda2cefd3f4b92aa726300bcdb40f7>
+        (ledger L137); ekstrak Jawa yang dipakai di sini (ledger L139)
+      - Badan Pusat Statistik. Kode Relasi: hubungan kode wilayah BPS dan Kemendagri. <https://sig.bps.go.id/kode-relasi>
+        (ledger L138)
+      - Kementerian Pertanian, Database Non Komoditas. Data Iklim Pertanian.
+        <https://datanonkom.pertanian.go.id/master/iklim/data>, diakses 2026-11-30 (ledger L1 sampai ledger L6, ledger L8,
+        ledger L9, ledger L141)
+      - Koster, M., Illyes, G., Zeller, H. dan Sassman, L. (2022). RFC 9309: Robots Exclusion Protocol.
+        <https://www.rfc-editor.org/rfc/rfc9309.html> (ledger L140)
+      - Dokumentasi Python. urllib.robotparser: parser for robots.txt.
+        <https://docs.python.org/3/library/urllib.robotparser.html> (ledger L140)
+      - Dokumentasi PostGIS: validitas geometri dan kolom spasial, <https://postgis.net/docs/using_postgis_dbmanagement.html>;
+        dokumentasi PostgreSQL 18: populating a database, <https://www.postgresql.org/docs/18/populate.html>

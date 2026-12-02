@@ -1,0 +1,46 @@
+# Settings every chapter reads (Chapter 2 explains each one). Change them to match your machine.
+# No passwords here: PostgreSQL reads the password from your pgpass file (Chapter 2, section 3).
+
+database:
+  host: localhost
+  port: 5432                      # the port you chose in the PostgreSQL installer
+  user: postgres
+  dbname: crop_insurance          # created in Chapter 2
+
+postgis:
+  # Windows only: where the PostGIS bundle put GDAL's data files (default path for PostgreSQL 18; change the
+  # 18 for another version). On macOS and Linux set it to null: GDAL then uses its own default.
+  gdal_datapath: "C:/Program Files/PostgreSQL/18/gdal-data"
+  # The GDAL formats PostGIS raster functions may read and write. The series only needs GeoTIFF; every extra
+  # driver is one more file format the server will parse (ledger L131).
+  gdal_enabled_drivers: "GTiff"
+
+# Kabupaten/kota boundaries of Java (Chapter 3): Badan Informasi Geospasial 2022, with BPS and Kemendagri codes,
+# provinces 31-36 only (ledger L139). Chapter 3 downloads the file into data_dir/boundaries if it is not there yet
+# and checks it against the checksum.
+boundaries:
+  url: "https://github.com/osgeoid/postgis-crop-insurance/releases/download/data-boundaries-v1/java_kabupaten_big2022.parquet"
+  file: "java_kabupaten_big2022.parquet"
+  sha256: "c3ef890a30e7c6cf4d1860cb95c9f6ffd56863ca44f0a70106ee3eadc88cf6a1"
+
+# Daily CHIRPS v3.0 rnl rainfall for Java (Chapter 4): one GeoTIFF per year, one band per day, CC BY 4.0
+# (ledger L27, L147). Chapter 4 downloads the years missing from data_dir/chirps/java_yearly and checks each file
+# against checksums/chirps-v3.0-rnl-java.sha256.
+chirps:
+  url: "https://github.com/osgeoid/postgis-crop-insurance/releases/download/data-chirps-v1/{file}"
+  checksums: "checksums/chirps-v3.0-rnl-java.sha256"
+
+# Ministry of Agriculture rice fields of Java, 2015 (Chapter 5): two GeoParquet files (irrigated, rainfed) in the
+# layer's own custom Mercator projection (ledger L154). Chapter 5 downloads them into data_dir/paddy/moa2015 and
+# checks them against checksums/moa-ricefield-java-2015.sha256.
+paddy:
+  url: "https://github.com/osgeoid/postgis-crop-insurance/releases/download/data-paddy-v1/{file}"
+  checksums: "checksums/moa-ricefield-java-2015.sha256"
+
+# PostgreSQL's programs (raster2pgsql, Chapter 4). Windows: the bin folder of the installation; macOS and Linux:
+# null, if raster2pgsql is on the PATH.
+pg_bin: "C:/Program Files/PostgreSQL/18/bin"
+
+# Downloads, scraped pages and raster files. Keep it outside folders a cloud client syncs (OneDrive, Dropbox):
+# large files that change often are slow to sync, and sync clients lock files while they upload.
+data_dir: "E:/temp/pgci"

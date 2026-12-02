@@ -1,0 +1,113 @@
+# The one file that describes the tutorial: its title and its chapters, in reading order.
+# tools/prepare.py reads it before every render and builds the navigation, the chapter tables on the
+# two home pages and a placeholder page for every chapter missing in one language.
+#
+# A chapter is en/<slug>.ipynb or en/<slug>.qmd, and the same in id/. It can exist in both languages or
+# in only one of them. Give a title in each language you have (or plan to have); a missing title falls
+# back to the other language.
+#
+# source: the language a chapter is written in first. The other version is its translation, and
+# tools/translations.py checks whether that translation is still up to date. Default: source-language.
+
+title:
+  en: "Crop index insurance with PostGIS"
+  id: "Asuransi pertanian berbasis indeks dengan PostGIS"
+
+source-language: en
+
+chapters:
+  - slug: 01-index-insurance
+    title:
+      en: "Index insurance in one case"
+      id: "Asuransi indeks dalam satu kasus"
+    summary:
+      en: "What an index contract is, what basis risk means, and the Java rice case the series builds."
+      id: "Apa itu kontrak berbasis indeks, apa arti risiko basis, dan kasus padi di Jawa yang dibangun seri ini."
+
+  - slug: 02-setup
+    title:
+      en: "Setting up PostgreSQL, PostGIS and Python"
+      id: "Menyiapkan PostgreSQL, PostGIS, dan Python"
+    summary:
+      en: "Install the database and its spatial extensions, create the tutorial database and connect from Python."
+      id: "Memasang basis data dan ekstensi spasialnya, membuat basis data tutorial, dan menghubungkannya dari Python."
+
+  - slug: 03-boundaries-damage
+    title:
+      en: "Boundaries and reported crop damage"
+      id: "Batas wilayah dan laporan kerusakan tanaman"
+    summary:
+      en: "Load administrative boundaries, collect monthly flood and drought damage reports politely, and keep missing apart from zero."
+      id: "Memuat batas administrasi, mengumpulkan laporan kerusakan banjir dan kekeringan bulanan dengan sopan, dan membedakan data kosong dari nol."
+
+  - slug: 04-rainfall-rasters
+    title:
+      en: "Daily rainfall as rasters"
+      id: "Curah hujan harian sebagai raster"
+    summary:
+      en: "Load daily CHIRPS rainfall as rasters, sum it to dekads in SQL and record which days are final."
+      id: "Memuat curah hujan harian CHIRPS sebagai raster, menjumlahkannya per dasarian dengan SQL, dan mencatat hari mana yang sudah final."
+
+  - slug: 05-paddy-units
+    title:
+      en: "Paddy fields and insured units"
+      id: "Sawah dan unit pertanggungan"
+    summary:
+      en: "Load paddy field polygons, measure paddy area per kabupaten and choose the insured units."
+      id: "Memuat poligon sawah, mengukur luas sawah per kabupaten, dan memilih unit pertanggungan."
+
+  - slug: 06-rain-per-unit
+    title:
+      en: "Rainfall per insured unit"
+      id: "Curah hujan per unit pertanggungan"
+    summary:
+      en: "Join rainfall rasters to paddy fields through a weight table and compute paddy-weighted rainfall per unit."
+      id: "Menggabungkan raster curah hujan dengan sawah melalui tabel bobot dan menghitung curah hujan berbobot sawah per unit."
+
+  - slug: 07-crop-calendar
+    title:
+      en: "A crop calendar from rainfall"
+      id: "Kalender tanam dari curah hujan"
+    summary:
+      en: "Find the rainy-season onset in each unit and lay the two rice seasons and their stages over the record."
+      id: "Menentukan awal musim hujan di setiap unit dan memetakan dua musim tanam padi beserta fasenya pada seluruh data."
+
+  - slug: 08-drought-index
+    title:
+      en: "A drought index"
+      id: "Indeks kekeringan"
+    summary:
+      en: "Compute rainfall normals and deficits per crop stage and rank them against a fixed reference period."
+      id: "Menghitung normal dan defisit curah hujan per fase tanaman dan memeringkatnya terhadap periode acuan yang tetap."
+
+  - slug: 09-contract
+    title:
+      en: "Trigger, exit and payout"
+      id: "Titik picu, titik keluar, dan pembayaran"
+    summary:
+      en: "Set trigger and exit levels from the index, write the payout as a SQL function and compute past payouts."
+      id: "Menetapkan titik picu dan titik keluar dari indeks, menulis pembayaran sebagai fungsi SQL, dan menghitung pembayaran masa lalu."
+
+  - slug: 10-backtest
+    title:
+      en: "Back-testing the contract"
+      id: "Uji balik kontrak"
+    summary:
+      en: "How often the contract would have paid and what it would have cost, with honest uncertainty and provisional years apart."
+      id: "Seberapa sering kontrak akan membayar dan berapa biayanya, dengan ketidakpastian yang jujur dan tahun sementara dipisahkan."
+
+  - slug: 11-basis-risk
+    title:
+      en: "Basis risk: payouts against reported damage"
+      id: "Risiko basis: pembayaran dan kerusakan yang dilaporkan"
+    summary:
+      en: "Set payouts against reported drought damage, measure how often losses go unpaid, and see the flood losses the index cannot see."
+      id: "Membandingkan pembayaran dengan kerusakan kekeringan yang dilaporkan, mengukur seberapa sering kerugian tidak dibayar, dan melihat kerugian banjir yang tidak terlihat oleh indeks."
+
+  - slug: 12-web-map
+    title:
+      en: "Serving payouts as a web map"
+      id: "Menyajikan pembayaran sebagai peta web"
+    summary:
+      en: "Serve payouts from the database as vector tiles and show them on a web map."
+      id: "Menyajikan pembayaran dari basis data sebagai vector tile dan menampilkannya pada peta web."
