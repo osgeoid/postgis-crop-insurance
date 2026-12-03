@@ -53,6 +53,10 @@ Each row has a status:
 - **CITED**: read in a primary source on the date given; the row links to it.
 - **VERIFY**: believed but not yet confirmed. The chapters do not rely on these rows.
 
+The public repository holds the two scripts that the chapters name, `scripts/scrape_datanonkom.py` and
+`scripts/fetch_chirps_cog.py`. The other scripts this table names, under `scripts/` and `temp/`, are in the author's
+working repository, which is not public.
+
 The table is in English on both language versions of this page."""),
     "id": ("Sumber dan pengukuran", """Setiap angka dan fakta dalam bab-bab tutorial berasal dari keluaran sel di bab yang sama atau dari salah
 satu baris tabel ini. Bab yang menulis `ledger L1` merujuk ke baris L1 di bawah.
@@ -62,6 +66,10 @@ Setiap baris memiliki status:
 - **MEASURED**: dihitung untuk tutorial ini; baris itu menyebutkan perintah, skrip, atau eksekusi notebook yang dipakai.
 - **CITED**: dibaca dari sumber primer pada tanggal yang tercantum; baris itu menautkannya.
 - **VERIFY**: diyakini benar tetapi belum dikonfirmasi. Bab-bab tutorial tidak bergantung pada baris ini.
+
+Repositori publik memuat dua skrip yang disebut dalam bab, yaitu `scripts/scrape_datanonkom.py` dan
+`scripts/fetch_chirps_cog.py`. Skrip lain yang disebut tabel ini, di bawah `scripts/` dan `temp/`, ada di repositori
+kerja penulis yang tidak dipublikasikan.
 
 Tabel ini berbahasa Inggris di kedua versi bahasa halaman ini."""),
 }

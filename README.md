@@ -86,12 +86,11 @@ published as the sources page of the website. Each row says how a fact was measu
 | Path | What it holds |
 |---|---|
 | `en/`, `id/` | the chapters (executed notebooks, Chapter 1 as Quarto) and the home pages, in English and Bahasa Indonesia |
-| `i18n/` | the Indonesian text of every chapter as YAML, the source of `id/`, with the English beside it for review ([README](i18n/README.md)) |
 | `tutorial.yml` | chapter titles and order in both languages; menus and chapter tables are built from it |
 | `ledger.md` | the source ledger: every measured or cited fact |
 | `config.yml`, `environment.yml`, `checksums/` | settings every chapter reads, the conda environment, data checksums |
-| `scripts/` | the maintainer's data scripts: they built the reference tables the chapters were checked against, and the release files |
-| `tools/` | building the website, translations and new chapters |
+| `scripts/` | the two data scripts the chapters name: the author's datanonkom scrape (Chapter 3) and the reader of changed CHIRPS days (Chapter 4) |
+| `tools/` | building and checking the website, and the state of the translations |
 | `_quarto.yml`, `index.qmd`, `assets/` | the website, in the structure and style of [osgeo.id](https://osgeo.id/) |
 | `.github/` | the workflow that builds and publishes the website |
 

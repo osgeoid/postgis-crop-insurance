@@ -12,7 +12,7 @@ Untuk perubahan yang lebih besar, buka issue terlebih dahulu agar pekerjaan yang
 git clone https://github.com/osgeoid/postgis-crop-insurance.git
 cd postgis-crop-insurance
 conda env create -f environment.yml
-conda activate tutorial
+conda activate crop-insurance
 python tools/site.py preview
 ```
 
@@ -21,17 +21,16 @@ membuka situs di peramban dan memuatnya ulang setiap kali Anda menyimpan file.
 
 ## Menulis atau mengubah sebuah bab
 
-- Mulai bab baru dengan `python tools/new_chapter.py NN nama "Judul" --lang id` (tanpa `--lang id` untuk
-  bahasa Inggris, `--qmd` untuk halaman tanpa kode). Bab itu ditambahkan ke `tutorial.yml`; sunting
-  `summary`-nya di sana.
-- Ikuti susunan dan gaya penulisan di Bab 2, "Writing a chapter": front matter dengan `glance`, tujuan
-  pembelajaran, bagian bernomor, "Lihat dulu sebelum lanjut" setelah keluaran, checkpoint di akhir,
+- Mulai bab baru sebagai `id/NN-nama.ipynb` (`en/` untuk bahasa Inggris, `.qmd` untuk halaman tanpa kode), lalu
+  tambahkan slug, judul, dan ringkasannya ke `tutorial.yml`.
+- Ikuti susunan dan gaya penulisan bab yang sudah ada, misalnya Bab 5: front matter dengan `glance`, tujuan
+  pembelajaran, bagian bernomor, "Periksa sebelum lanjut" setelah keluaran, checkpoint di akhir,
   pemecahan masalah, dan bagian selanjutnya.
 - **Ukur atau kutip.** Setiap angka dan fakta berasal dari keluaran sel di bab yang sama atau dari baris
   `ledger.md`, dirujuk dalam teks sebagai "ledger L1". Tambahkan barisnya dulu, baru kalimatnya.
 - Beri setiap gambar teks alternatif: baris `#| fig-alt: "..."` di awal sel yang menggambarnya.
 - Sebelum melakukan commit notebook, mulai ulang kernel dan jalankan semua sel, agar keluaran yang
-  tersimpan lengkap dan berurutan. Jangan masukkan data ke repositori, kecuali file kecil di `sample-data/`.
+  tersimpan lengkap dan berurutan. Jangan masukkan data ke repositori.
 
 ## Menerjemahkan sebuah bab
 

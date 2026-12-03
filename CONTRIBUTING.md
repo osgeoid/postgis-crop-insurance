@@ -12,7 +12,7 @@ larger, open an issue first so the work is not done twice.
 git clone https://github.com/osgeoid/postgis-crop-insurance.git
 cd postgis-crop-insurance
 conda env create -f environment.yml
-conda activate tutorial
+conda activate crop-insurance
 python tools/site.py preview
 ```
 
@@ -21,16 +21,16 @@ the site in your browser and reloads it as you save.
 
 ## Write or change a chapter
 
-- Start a new chapter with `python tools/new_chapter.py NN name "Title"` (`--lang id` for Indonesian,
-  `--qmd` for a page without code). It is added to `tutorial.yml`; edit its `summary` there.
-- Follow the shape and house style in Chapter 2, "Writing a chapter": front matter with `glance`,
+- Start a new chapter as `en/NN-name.ipynb` (`id/` for Indonesian, `.qmd` for a page without code) and add its
+  slug, title and summary to `tutorial.yml`.
+- Follow the shape and style of an existing chapter, for example Chapter 5: front matter with `glance`,
   learning objectives, numbered sections, "Look before moving on" after outputs, a checkpoint at the
   end, troubleshooting, what comes next.
 - **Measure it or cite it.** Every number and fact comes from a cell output in the same chapter or
   from a row of `ledger.md`, cited in the text as "ledger L1". Add the row first, then the sentence.
 - Give every figure alternative text: a `#| fig-alt: "..."` line at the top of the cell that draws it.
 - Before you commit a notebook, restart the kernel and run all cells, so the saved outputs are complete
-  and in order. Keep data out of the repository, apart from small files in `sample-data/`.
+  and in order. Keep data out of the repository.
 
 ## Translate a chapter
 

@@ -8,7 +8,8 @@ How to add a row:
 
 - Give it the next free ID: L followed by a number. IDs never change once used, so links keep working.
 - **MEASURED**: say what was computed and name the command, script or notebook run that produced it,
-  with the date. Anyone with the repository should be able to repeat it.
+  with the date. Scripts under `temp/`, and those under `scripts/` that no chapter names, are kept in the
+  author's working repository and are not published.
 - **CITED**: say what the source states, link to the primary source (the agency, the paper, the official
   documentation, not a blog that repeats it), and give the date you read it.
 - **VERIFY**: a fact you believe but have not confirmed. Chapters do not use these rows until they are

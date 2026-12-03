@@ -89,12 +89,11 @@ kapan fakta itu dibaca; "L148" di atas adalah salah satu baris tabel itu.
 | Lokasi | Isi |
 |---|---|
 | `en/`, `id/` | bab-bab (notebook yang sudah dieksekusi, Bab 1 dalam Quarto) dan halaman beranda, dalam bahasa Inggris dan bahasa Indonesia |
-| `i18n/` | teks bahasa Indonesia setiap bab dalam YAML, sumber `id/`, dengan teks bahasa Inggris di sampingnya untuk ditinjau ([README](i18n/README.md)) |
 | `tutorial.yml` | judul dan urutan bab dalam kedua bahasa; menu dan tabel bab dibangun dari file ini |
 | `ledger.md` | daftar sumber: setiap fakta yang diukur atau dikutip |
 | `config.yml`, `environment.yml`, `checksums/` | pengaturan yang dibaca setiap bab, environment conda, checksum data |
-| `scripts/` | skrip data pengelola: membangun tabel acuan yang dipakai untuk memeriksa bab-bab, dan file-file rilis |
-| `tools/` | pembangunan situs, terjemahan, dan bab baru |
+| `scripts/` | dua skrip data yang disebut dalam bab: pengambilan data datanonkom oleh penulis (Bab 3) dan pembacaan hari-hari CHIRPS yang berubah (Bab 4) |
+| `tools/` | pembangunan dan pemeriksaan situs, serta status terjemahan |
 | `_quarto.yml`, `index.qmd`, `assets/` | situs web, dengan struktur dan gaya [osgeo.id](https://osgeo.id/) |
 | `.github/` | workflow yang membangun dan menerbitkan situs |
 
